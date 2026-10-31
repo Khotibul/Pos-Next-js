@@ -62,6 +62,10 @@ class HiveCache {
     return null;
   }
 
+  /// Logout / sesi hangus: HANYA menghapus data sesi (token, user,
+  /// lastActiveAt). Pengaturan (printer & struk, tema, URL API, ingat
+  /// password), keranjang tersimpan, dan cache lain sengaja TIDAK disentuh
+  /// supaya tetap ada setelah keluar & masuk lagi.
   Future<void> clearAuth() async {
     final box = Hive.box(_authBox);
     await box.clear();
@@ -145,6 +149,8 @@ class HiveCache {
     await box.clear();
   }
 
+  /// Reset pabrik: menghapus SEMUA (auth + pengaturan + cache).
+  /// JANGAN dipanggil dari logout — jalur logout hanya `clearAuth()`.
   Future<void> clearAll() async {
     await Hive.box(_authBox).clear();
     await Hive.box(_settingsBox).clear();

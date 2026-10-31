@@ -11,6 +11,7 @@
             <conv:StringToVisibilityConverter x:Key="StringToVisibility" />
             <conv:NullToVisibilityConverter x:Key="NullToVisibility" />
             <conv:InverseNullToVisibilityConverter x:Key="InverseNullToVisibility" />
+            <conv:ProductImageConverter x:Key="ProductImageConverter" />
 
             <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F4F6FB" />
             <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />

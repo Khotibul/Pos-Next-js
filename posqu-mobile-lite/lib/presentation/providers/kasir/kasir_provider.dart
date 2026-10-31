@@ -99,6 +99,21 @@ class KasirNotifier extends StateNotifier<KasirState> {
 
   static const String _savedCartsKey = 'saved_carts';
 
+  /// Pesan kegagalan cetak struk otomatis terakhir. Transaksi tetap dianggap
+  /// sukses, tetapi kasir harus tahu struk belum keluar agar bisa cetak
+  /// manual — dulu error ini ditelan `catch (_) {}`.
+  String? _lastPrintError;
+
+  /// Ambil (dan bersihkan) pesan kegagalan cetak terakhir.
+  String? consumePrintError() {
+    final message = _lastPrintError;
+    _lastPrintError = null;
+    return message;
+  }
+
+  /// Pesan galat transaksi terakhir (state dilindungi dari luar kelas).
+  String? get lastErrorMessage => state.errorMessage;
+
   /// Cache produk yang pernah ditambahkan ke keranjang agar perubahan qty
   /// bisa menghitung ulang harga grosir tanpa query ulang.
   final Map<String, Product> _productCache = {};
@@ -412,8 +427,11 @@ class KasirNotifier extends StateNotifier<KasirState> {
         if (config.autoPrintAfterPayment) {
           try {
             await printReceipt(sale, config, fallbackToSystem: false);
-          } catch (_) {
-            // Printer tidak siap -> transaksi tetap sukses.
+            _lastPrintError = null;
+          } catch (e) {
+            // Transaksi tetap sukses, tapi jangan tutupi kegagalan cetak:
+            // kasir perlu tahu struk belum keluar agar bisa cetak manual.
+            _lastPrintError = e.toString();
           }
         }
       }

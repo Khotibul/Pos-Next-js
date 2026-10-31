@@ -598,7 +598,12 @@ public partial class PosViewModel : ViewModelBase
 
         await RunAsync(async () =>
         {
-            await _services.Api.CreateSaleAsync(payload, default);
+            // Kirim penjualan di latar belakang: struk dan proses cetak tidak boleh
+            // menunggu jaringan. Batas 10 detik membuat koneksi lambat langsung jatuh
+            // ke antrean offline, bukan menggantung sampai timeout HttpClient (45 detik).
+            var saveCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var saveTask = SaveSaleAsync(payload, invoiceNo, saveCts.Token);
+
             LastInvoice = invoiceNo;
 
             var receipt = new ReceiptWindow(sale, _services.TenantName, _services.Store.Settings);
@@ -612,16 +617,64 @@ public partial class PosViewModel : ViewModelBase
             Note = "";
             SelectedCustomer = Customers.FirstOrDefault(c => string.IsNullOrEmpty(c.Id));
             RecalculateTotals();
-            StatusMessage = _services.IsOnline
-                ? $"Transaksi {invoiceNo} berhasil disimpan."
-                : $"Transaksi {invoiceNo} disimpan offline dan akan dikirim otomatis saat online.";
-            _services.NotifySyncStatus();
 
-            var refreshed = await _services.Api.GetAllProductsAsync();
-            _allProducts.Clear();
-            _allProducts.AddRange(refreshed);
+            // Stok dikurangi langsung pada salinan lokal. Menarik ulang seluruh katalog
+            // (belasan halaman HTTP) setelah tiap pembayaran adalah penyebab utama
+            // kasir macet belasan detik; sinkronisasi penuh tetap ada di halaman
+            // Sinkronisasi.
+            _services.Api.ApplyLocalStockDeltas(items
+                .GroupBy(i => new { i.ProductId, i.VariantId })
+                .Select(g => (ProductId: g.Key.ProductId, VariantId: g.Key.VariantId, Qty: g.Sum(x => x.Qty)))
+                .ToList());
             ApplyFilter();
+
+            _services.NotifySyncStatus();
+            await ReportSaveOutcomeAsync(saveTask, invoiceNo);
         });
+    }
+
+    private async Task SaveSaleAsync(object payload, string invoiceNo, CancellationToken ct)
+    {
+        await _services.Api.CreateSaleAsync(payload, ct);
+        LastInvoice = invoiceNo;
+    }
+
+    /// <summary>
+    /// Menunggu hasil simpan tanpa menahan kasir: maksimal 2 detik setelah struk
+    /// ditutup. Jika masih berjalan, hasilnya dilaporkan lewat kontinuasi.
+    /// </summary>
+    private async Task ReportSaveOutcomeAsync(Task saveTask, string invoiceNo)
+    {
+        try
+        {
+            await Task.WhenAny(saveTask, Task.Delay(2000));
+            if (saveTask.IsCompleted)
+            {
+                await saveTask;
+                StatusMessage = _services.IsOnline
+                    ? $"Transaksi {invoiceNo} berhasil disimpan."
+                    : $"Transaksi {invoiceNo} disimpan offline dan akan dikirim otomatis saat online.";
+                return;
+            }
+        }
+        catch (ApiException ex)
+        {
+            ErrorMessage = ex.Message;
+            return;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Gagal menyimpan transaksi: " + ex.Message;
+            return;
+        }
+
+        StatusMessage = $"Transaksi {invoiceNo} diproses di latar belakang…";
+        _ = saveTask.ContinueWith(task =>
+        {
+            var reason = task.Exception?.GetBaseException()?.Message ?? "tidak diketahui";
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+                ErrorMessage = $"Transaksi {invoiceNo} gagal terkirim: {reason}"));
+        }, TaskContinuationOptions.OnlyOnFaulted);
     }
 }
 

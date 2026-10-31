@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -62,6 +63,67 @@ class _PrinterSettingScreenState extends ConsumerState<PrinterSettingScreen> {
       _qrisImage = map['qrisImage'] as String?;
     });
     if (mounted) setState(() => _loading = false);
+    if (Platform.isAndroid) unawaited(_autoDetect());
+  }
+
+  /// Deteksi otomatis saat layar dibuka — tanpa dialog izin dan tanpa
+  /// mengaktifkan Bluetooth paksa. Bila printer tersimpan masih ada, itu
+  /// yang dipakai; bila belum ada yang dipilih dan hanya ada satu kandidat,
+  /// kandidat itu dipilih + disimpan otomatis.
+  Future<void> _autoDetect() async {
+    try {
+      final devices = await PrinterDeviceService.scanDevices(
+        requestPermission: false,
+      );
+      if (!mounted) return;
+      setState(() => _devices = devices);
+
+      final saved = _selected;
+      final resolved = PrinterDeviceService.resolveSavedDevice(saved, devices);
+      if (resolved != null) {
+        // Printer tersimpan masih terpasang. Perbarui bila nama berubah.
+        if (saved != null && resolved.name != saved.name) {
+          setState(() {
+            _selected = resolved;
+            _printerNameController.text = resolved.name;
+          });
+        } else {
+          setState(() => _selected = resolved);
+        }
+        return;
+      }
+
+      if (saved != null && devices.isNotEmpty) {
+        final link = saved.type == 'bluetooth' ? 'Bluetooth' : 'USB';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'Printer $link tersimpan "${saved.name}" tidak terdeteksi. '
+              'Colokkan/pasangkan ulang lalu ketuk Pindai.'),
+        ));
+        return;
+      }
+
+      if (devices.isEmpty || saved != null) return;
+
+      final usable = devices
+          .where((d) => d.type != 'bluetooth' || d.bonded)
+          .toList();
+      if (usable.length != 1) return;
+
+      final candidate = usable.first;
+      setState(() {
+        _selected = candidate;
+        _printerNameController.text = candidate.name;
+      });
+      await _save(notify: false);
+      if (!mounted) return;
+      final kind = candidate.type == 'bluetooth' ? 'Bluetooth' : 'USB';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Printer "${candidate.name}" terdeteksi otomatis ($kind)'),
+      ));
+    } catch (_) {
+      // Deteksi latar belakang tidak boleh mengganggu pengguna.
+    }
   }
 
   Future<void> _pickQrisImage() async {
@@ -96,9 +158,9 @@ class _PrinterSettingScreenState extends ConsumerState<PrinterSettingScreen> {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool notify = true}) async {
     final repository = ref.read(settingRepositoryProvider);
-    await repository.setPrinterConfig({
+    final saved = await repository.setPrinterConfig({
       'paperSize': _paperSize,
       'headerTitle': _headerTitleController.text.trim(),
       'headerSubtitle': _headerSubtitleController.text.trim(),
@@ -111,7 +173,21 @@ class _PrinterSettingScreenState extends ConsumerState<PrinterSettingScreen> {
       'showTax': _showTax,
       'showDiscount': _showDiscount,
     });
-    if (mounted) {
+    if (!mounted) return;
+    // Gagal menyimpan harus terlihat — kalau ditelan, pengguna mengira
+    // tersimpan padahal tidak, laporan pengaturan "hilang" muncul setelah
+    // logout / buka ulang aplikasi.
+    final failure = saved.fold((l) => l, (_) => null);
+    if (failure != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.red,
+          content: Text('Gagal menyimpan pengaturan: ${failure.message}'),
+        ),
+      );
+      return;
+    }
+    if (notify) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Pengaturan printer & struk disimpan')),
       );
@@ -124,6 +200,21 @@ class _PrinterSettingScreenState extends ConsumerState<PrinterSettingScreen> {
       final devices = await PrinterDeviceService.scanDevices();
       if (!mounted) return;
       setState(() => _devices = devices);
+
+      // Segarkan identitas printer tersimpan (alamat/vend ID bisa basi
+      // setelah cabut-pasang ulang) supaya cetak langsung tembus.
+      final saved = _selected;
+      final resolved = PrinterDeviceService.resolveSavedDevice(saved, devices);
+      if (saved != null && resolved != null && resolved != saved) {
+        setState(() {
+          _selected = resolved;
+          _printerNameController.text = resolved.name;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Printer "${resolved.name}" terdeteksi kembali.'),
+        ));
+      }
+
       if (devices.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

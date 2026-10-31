@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../data/repositories/customer_repository_impl.dart';
 import '../../../domain/entities/customer.dart';
+import '../../providers/customer/customer_provider.dart';
 
 class CustomerFormScreen extends ConsumerStatefulWidget {
   final String? customerId;
@@ -23,6 +24,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
   final _addressController = TextEditingController();
   final _cityController = TextEditingController();
   bool _isWholesale = false;
+  bool _isActive = true;
   bool _isLoading = false;
   bool _saving = false;
 
@@ -46,7 +48,10 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
         _emailController.text = c.email ?? '';
         _addressController.text = c.address ?? '';
         _cityController.text = c.city ?? '';
-        _isWholesale = c.isWholesale || c.customerType == 'GROSIR';
+        // Legacy memakai 'GROSIR'; desktop & web memakai 'WHOLESALE'.
+        // Keduanya diterima saat membaca, hanya 'WHOLESALE' yang ditulis.
+        _isWholesale = c.isWholesale || c.customerType == 'GROSIR' || c.customerType == 'WHOLESALE';
+        _isActive = c.isActive;
       },
     );
     if (mounted) setState(() => _isLoading = false);
@@ -69,7 +74,7 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     final now = DateTime.now();
     final isEdit = widget.customerId != null;
 
-    // Cek existing untuk preserve createdAt
+    // Cek existing untuk preserve createdAt & status aktif.
     Customer? existing;
     if (isEdit) {
       final r = await repo.getCustomer(widget.customerId!);
@@ -84,8 +89,9 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
       address: _addressController.text.trim().isEmpty ? null : _addressController.text.trim(),
       city: _cityController.text.trim().isEmpty ? null : _cityController.text.trim(),
       isWholesale: _isWholesale,
-      customerType: _isWholesale ? 'GROSIR' : 'RETAIL',
-      isActive: true,
+      // 'WHOLESALE' = kosa kata web & desktop ('GROSIR' hanya legacy lokal).
+      customerType: _isWholesale ? 'WHOLESALE' : 'RETAIL',
+      isActive: _isActive,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     );
@@ -96,6 +102,10 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
     result.fold(
       (f) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(f.message))),
       (_) {
+        // Daftar pelanggan & pemilih pelanggan di kasir memakai provider ini —
+        // tanpa invalidate, layar lain menampilkan data lama sampai aplikasi
+        // diulang.
+        ref.invalidate(customerListProvider);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(isEdit ? 'Pelanggan diperbarui — ${_isWholesale ? 'harga grosir aktif' : 'harga normal'}' : 'Pelanggan ditambahkan')) );
         context.pop();
       },
@@ -185,6 +195,19 @@ class _CustomerFormScreenState extends ConsumerState<CustomerFormScreen> {
                         value: _isWholesale,
                         onChanged: (v) => setState(() => _isWholesale = v),
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    SwitchListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      title: const Text('Pelanggan aktif', style: TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(
+                        _isActive
+                            ? 'Muncul di pemilih pelanggan kasir'
+                            : 'Disembunyikan dari kasir dan transaksi baru',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      value: _isActive,
+                      onChanged: (v) => setState(() => _isActive = v),
                     ),
                     const SizedBox(height: 32),
                     FilledButton(

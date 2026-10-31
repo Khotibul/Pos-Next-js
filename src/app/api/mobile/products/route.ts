@@ -33,7 +33,28 @@ const productUpsertSchema = z.object({
   isFeatured: z.boolean().default(false),
   isConsignment: z.boolean().default(false),
   type: z.string().default("SINGLE"),
+  // URL atau data URI base64 (sama seperti form web). "" = hapus semua foto.
+  imageUrl: z.string().max(4000000).nullish(),
 });
+
+async function syncProductImage(tenantId: string, productId: string, imageUrl: string | null | undefined, alt: string) {
+  if (imageUrl === undefined) return;
+  const raw = (imageUrl ?? "").trim();
+  if (raw === "") {
+    await prisma.productImage.deleteMany({ where: { tenantId, productId } });
+    return;
+  }
+  const existing = await prisma.productImage.findFirst({
+    where: { tenantId, productId },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    select: { id: true },
+  });
+  if (existing) {
+    await prisma.productImage.update({ where: { id: existing.id }, data: { url: raw } });
+  } else {
+    await prisma.productImage.create({ data: { tenantId, productId, url: raw, alt, sortOrder: 0 } });
+  }
+}
 
 // Upsert produk dari mobile (dibuat/diubah saat offline). Paket free (starter) tidak boleh simpan ke DB.
 export const POST = withApiHandler(async (req: Request) => {
@@ -117,6 +138,8 @@ export const POST = withApiHandler(async (req: Request) => {
     : await prisma.product.create({
         data: { tenantId: ctx.tenantId, id: d.id, ...data },
       });
+
+  await syncProductImage(ctx.tenantId, product.id, d.imageUrl, d.name);
 
   return apiOk({ id: product.id, sku: product.sku });
 });

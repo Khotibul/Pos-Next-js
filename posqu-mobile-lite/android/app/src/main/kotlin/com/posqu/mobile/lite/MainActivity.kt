@@ -1,6 +1,7 @@
 package com.posqu.mobile.lite
 
 import android.Manifest
+import android.app.PendingIntent
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -10,6 +11,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -28,10 +32,14 @@ class MainActivity : FlutterActivity() {
     private val shareChannelName = "posqu/share"
     private val btChannelName = "posqu/bt"
     private val btDiscoveryChannelName = "posqu/btDiscovery"
+    private val usbChannelName = "posqu/usb"
     private val permissionRequestCode = 4711
     private val discoveryPermissionRequestCode = 4712
+    private val usbPermissionRequestCode = 0x9191
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingDiscoveryPermissionResult: MethodChannel.Result? = null
+    private var pendingUsbPermissionResult: MethodChannel.Result? = null
+    private var usbPermissionReceiver: BroadcastReceiver? = null
 
     private var discoverySink: EventChannel.EventSink? = null
     private var discoveryReceiver: BroadcastReceiver? = null
@@ -170,6 +178,39 @@ class MainActivity : FlutterActivity() {
                 }
             },
         )
+
+        // Deteksi printer USB (OTG/Type-C) + izin akses per perangkat.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, usbChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getPrinterClassDevices" -> {
+                        try {
+                            result.success(listUsbPrinterDevices())
+                        } catch (e: Exception) {
+                            result.error("usb_error", e.message, null)
+                        }
+                    }
+                    "hasUsbPermission" -> {
+                        val vendorId = call.argument<Int>("vendorId")
+                        val productId = call.argument<Int>("productId")
+                        if (vendorId == null || productId == null) {
+                            result.success(false)
+                        } else {
+                            result.success(hasUsbPermission(vendorId, productId))
+                        }
+                    }
+                    "requestUsbPermission" -> {
+                        val vendorId = call.argument<Int>("vendorId")
+                        val productId = call.argument<Int>("productId")
+                        if (vendorId == null || productId == null) {
+                            result.success(false)
+                        } else {
+                            requestUsbPermission(vendorId, productId, result)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     private fun getBondedDevices(result: MethodChannel.Result) {
@@ -194,6 +235,117 @@ class MainActivity : FlutterActivity() {
                 null,
             )
         }
+    }
+
+    private val usbManager: UsbManager?
+        get() = getSystemService(Context.USB_SERVICE) as? UsbManager
+
+    /// Daftar perangkat USB yang interface-nya berkelas printer
+    /// (`UsbConstants.USB_CLASS_PRINTER` = 7). Tanpa filter ini semua dongle
+    /// OTG (flashdisk, kabel data, dsb) ikut muncul sebagai "USB Printer".
+    private fun listUsbPrinterDevices(): List<HashMap<String, Any?>> {
+        val manager = usbManager ?: return emptyList()
+        return manager.deviceList.values
+            .filter { device -> isPrinterClass(device) }
+            .map { device ->
+                hashMapOf(
+                    "vendorId" to device.vendorId,
+                    "productId" to device.productId,
+                    "deviceName" to (device.productName ?: device.deviceName),
+                    "productName" to (device.productName ?: device.deviceName),
+                    "manufacturerName" to (device.manufacturerName ?: ""),
+                    "deviceCount" to manager.deviceList.size,
+                )
+            }
+    }
+
+    private fun isPrinterClass(device: UsbDevice): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            val interfaceClass = device.interfaceCount.let { count ->
+                (0 until count).any { index ->
+                    device.getInterface(index).interfaceClass == UsbConstants.USB_CLASS_PRINTER
+                }
+            }
+            if (interfaceClass) return true
+        }
+        // Perangkat lama tidak selalu melaporkan interface class. Cadangan:
+        // nama produk yang jelas printer thermal.
+        val label = listOfNotNull(device.productName, device.deviceName)
+            .joinToString(" ").lowercase()
+        return listOf("printer", "pos-", "thermal", "esc/pos", "rp80", "xprinter",
+            "gprinter", "rtprinter", "tm-", "t80", "t82")
+            .any { label.contains(it) }
+    }
+
+    private fun hasUsbPermission(vendorId: Int, productId: Int): Boolean {
+        val manager = usbManager ?: return false
+        val device = findUsbDevice(manager, vendorId, productId) ?: return false
+        return manager.hasPermission(device)
+    }
+
+    private fun findUsbDevice(
+        manager: UsbManager,
+        vendorId: Int,
+        productId: Int,
+    ): UsbDevice? = manager.deviceList.values.firstOrNull {
+        it.vendorId == vendorId && it.productId == productId
+    }
+
+    private fun requestUsbPermission(
+        vendorId: Int,
+        productId: Int,
+        result: MethodChannel.Result,
+    ) {
+        val manager = usbManager
+        val device = manager?.let { findUsbDevice(it, vendorId, productId) }
+        if (manager == null || device == null) {
+            result.success(false)
+            return
+        }
+        if (manager.hasPermission(device)) {
+            result.success(true)
+            return
+        }
+        if (pendingUsbPermissionResult != null) {
+            result.success("pending")
+            return
+        }
+
+        val grantedAction = "$packageName.USB_PERMISSION_GRANTED"
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != grantedAction) return
+                try {
+                    unregisterReceiver(this)
+                } catch (ignored: Exception) {
+                }
+                usbPermissionReceiver = null
+                val ok = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                pendingUsbPermissionResult?.success(ok)
+                pendingUsbPermissionResult = null
+            }
+        }
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            IntentFilter(grantedAction),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        usbPermissionReceiver = receiver
+
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_MUTABLE
+        } else {
+            0
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            this,
+            usbPermissionRequestCode,
+            Intent(grantedAction),
+            flags,
+        )
+        pendingUsbPermissionResult = result
+        manager.requestPermission(device, pendingIntent)
     }
 
     @Suppress("DEPRECATION")
@@ -347,6 +499,14 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         cancelDiscovery()
+        usbPermissionReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (ignored: Exception) {
+            }
+        }
+        usbPermissionReceiver = null
+        pendingUsbPermissionResult = null
         discoverySink = null
         super.onDestroy()
     }

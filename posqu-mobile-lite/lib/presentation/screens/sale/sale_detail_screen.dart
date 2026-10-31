@@ -5,21 +5,79 @@ import '../../providers/sale/sale_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/widgets/loading_widget.dart';
+import '../../../core/widgets/receipt_preview.dart';
+import '../../../data/datasources/external/printer_device_service.dart';
+import '../../../data/repositories/setting_repository_impl.dart';
+import '../../../domain/entities/sale.dart';
 
-class SaleDetailScreen extends ConsumerWidget {
+class SaleDetailScreen extends ConsumerStatefulWidget {
   final String saleId;
 
   const SaleDetailScreen({super.key, required this.saleId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SaleDetailScreen> createState() => _SaleDetailScreenState();
+}
+
+class _SaleDetailScreenState extends ConsumerState<SaleDetailScreen> {
+  bool _busy = false;
+
+  Future<ReceiptConfig> _loadReceiptConfig() async {
+    final result =
+        await ref.read(settingRepositoryProvider).getPrinterConfig();
+    return ReceiptConfig.fromMap(result.fold((_) => null, (c) => c));
+  }
+
+  Future<void> _print(Sale sale) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    ReceiptConfig? config;
+    try {
+      config = await _loadReceiptConfig();
+      await printReceipt(sale, config, fallbackToSystem: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Struk ${sale.invoiceNo} dikirim ke printer')),
+      );
+    } on PrinterNotAvailableException catch (e) {
+      if (!mounted || config == null) return;
+      // Tawarkan cetak via dialog sistem sebagai cadangan.
+      await showPrinterNotAvailableDialog(context, e.message, sale, config);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal mencetak struk: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _share(Sale sale) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final config = await _loadReceiptConfig();
+      await shareReceipt(sale, config);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membagikan struk: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final salesAsync = ref.watch(saleListProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Detail Penjualan')),
       body: salesAsync.when(
         data: (sales) {
-          final sale = sales.where((s) => s.id == saleId).firstOrNull;
+          final sale = sales.where((s) => s.id == widget.saleId).firstOrNull;
           if (sale == null) {
             return const Center(child: Text('Penjualan tidak ditemukan'));
           }
@@ -108,15 +166,15 @@ class SaleDetailScreen extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () {},
+                      onPressed: _busy ? null : () => _print(sale),
                       icon: const Icon(Icons.print, size: 18),
-                      label: const Text('Cetak'),
+                      label: Text(_busy ? 'Memproses…' : 'Cetak'),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () {},
+                      onPressed: _busy ? null : () => _share(sale),
                       icon: const Icon(Icons.share, size: 18),
                       label: const Text('Bagikan'),
                     ),

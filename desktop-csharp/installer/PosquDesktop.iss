@@ -1,8 +1,8 @@
-; POSQU Desktop - installer Windows
+﻿; POSQU Desktop - installer Windows
 ; Build: "C:\...\ISCC.exe" installer\PosquDesktop.iss
 
 #define AppName "POSQU Desktop"
-#define AppVersion "1.1.0"
+#define AppVersion "1.3.0"
 #define AppExe "PosquDesktop.exe"
 #define AppPublisher "POSQU"
 #define AppURL "https://pos-next-js-kohl.vercel.app"

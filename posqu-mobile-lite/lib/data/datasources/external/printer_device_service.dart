@@ -67,6 +67,7 @@ class PrinterDeviceService {
   static const MethodChannel _permissionChannel =
       MethodChannel('posqu/permissions');
   static const MethodChannel _btChannel = MethodChannel('posqu/bt');
+  static const MethodChannel _usbChannel = MethodChannel('posqu/usb');
   static const EventChannel _btDiscoveryChannel =
       EventChannel('posqu/btDiscovery');
 
@@ -195,16 +196,23 @@ class PrinterDeviceService {
 
   /// Pindai printer yang tersedia:
   /// - Bluetooth: semua perangkat yang sudah paired/bonded.
-  /// - USB/Type-C: printer yang sedang tercolok (OTG).
+  /// - USB/Type-C: printer yang sedang tercolok (OTG), **hanya yang berkelas
+  ///   printer** — bukan semua perangkat USB.
+  ///
+  /// [requestPermission] = false dipakai saat pindai otomatis di latar
+  /// belakang (mis. saat membuka layar Pengaturan printer) supaya aplikasi
+  /// tidak langsung memunculkan dialog izin tanpa konteks.
   /// Hanya didukung di Android. Melempar [PrinterNotAvailableException]
   /// dengan pesan ramah bila izin ditolak / Bluetooth tidak aktif.
-  static Future<List<PrinterDeviceInfo>> scanDevices() async {
+  static Future<List<PrinterDeviceInfo>> scanDevices(
+      {bool requestPermission = true}) async {
     if (!Platform.isAndroid) {
       throw UnsupportedError('Scan printer hanya didukung di Android');
     }
 
-    final permitted = await _ensurePermissions();
-    if (!permitted) {
+    final permitted =
+        requestPermission ? await _ensurePermissions() : await _hasPermissions();
+    if (!permitted && requestPermission) {
       throw const PrinterNotAvailableException(
         'Izin Bluetooth belum diberikan. '
         'Izinkan akses Bluetooth untuk aplikasi ini lalu pindai ulang.',
@@ -223,15 +231,21 @@ class PrinterDeviceService {
     }
 
     if (!btOn) {
-      var enabled = false;
-      try {
-        enabled = await bt.requestEnable() ?? false;
-      } catch (_) {
-        enabled = false;
-      }
-      if (!enabled) {
-        btError =
-            'Bluetooth tidak aktif. Nyalakan Bluetooth lalu pindai ulang.';
+      if (!requestPermission) {
+        // Pindai otomatis di latar belakang: jangan memunculkan dialog
+        // "aktifkan Bluetooth". Cukup lewati, USB tetap dipindai.
+        btError = null;
+      } else {
+        var enabled = false;
+        try {
+          enabled = await bt.requestEnable() ?? false;
+        } catch (_) {
+          enabled = false;
+        }
+        if (!enabled) {
+          btError =
+              'Bluetooth tidak aktif. Nyalakan Bluetooth lalu pindai ulang.';
+        }
       }
     }
 
@@ -295,12 +309,19 @@ class PrinterDeviceService {
       devices.addAll(found.values);
     }
 
+    // USB: ambil daftar dari channel native yang sudah menyaring interface
+    // berkelas printer (USB_CLASS_PRINTER). Bila channel tidak tersedia,
+    // pakai plugin dan saring sendiri berdasarkan nama.
     try {
-      final usbList = await FlutterUsbPrinter.getUSBDeviceList();
-      for (final raw in usbList) {
-        final map = Map<String, dynamic>.from(raw);
+      final rawList =
+          await _usbChannel.invokeMethod<List<dynamic>>('getPrinterClassDevices');
+      for (final raw in rawList ?? const []) {
+        final map = Map<String, dynamic>.from(raw as Map);
         devices.add(PrinterDeviceInfo(
-          name: (map['productName'] ?? map['deviceName'] ?? 'USB Printer')
+          name: (map['productName'] ??
+                  map['deviceName'] ??
+                  map['manufacturerName'] ??
+                  'USB Printer')
               .toString(),
           type: 'usb',
           vendorId: _toInt(map['vendorId']),
@@ -308,7 +329,24 @@ class PrinterDeviceService {
         ));
       }
     } catch (_) {
-      // Tidak ada printer USB -> abaikan.
+      // Channel native tidak tersedia -> fallback ke plugin.
+      try {
+        final usbList = await FlutterUsbPrinter.getUSBDeviceList();
+        for (final raw in usbList) {
+          final map = Map<String, dynamic>.from(raw);
+          final name = (map['productName'] ?? map['deviceName'] ?? '')
+              .toString();
+          if (!_looksLikeUsbPrinter(name)) continue;
+          devices.add(PrinterDeviceInfo(
+            name: name.isEmpty ? 'USB Printer' : name,
+            type: 'usb',
+            vendorId: _toInt(map['vendorId']),
+            productId: _toInt(map['productId']),
+          ));
+        }
+      } catch (_) {
+        // Tidak ada printer USB -> abaikan.
+      }
     }
 
     if (devices.isEmpty && btError != null) {
@@ -316,6 +354,83 @@ class PrinterDeviceService {
     }
 
     return devices;
+  }
+
+  static Future<bool> _hasPermissions() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      return await _permissionChannel.invokeMethod('hasPrinterPermissions') ==
+          true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static bool _looksLikeUsbPrinter(String name) {
+    final label = name.toLowerCase();
+    const markers = [
+      'printer', 'pos-', 'pos ', 'thermal', 'esc/pos', 'rp80', 'rp58',
+      'xprinter', 'gprinter', 'rtprinter', 'tm-', 't80', 't82', 't20',
+      'zj-', 'pp8060', 'pt-210', 'pt-210e', 'mini printer',
+    ];
+    return markers.any(label.contains);
+  }
+
+  /// Cocokkan printer tersimpan dengan perangkat yang benar-benar ada
+  /// sekarang. Dipakai sebelum cetak & saat pindai otomatis.
+  static PrinterDeviceInfo? resolveSavedDevice(
+    PrinterDeviceInfo? saved,
+    List<PrinterDeviceInfo> available,
+  ) {
+    if (saved == null) return null;
+    for (final d in available) {
+      if (saved.type != d.type) continue;
+      if (d.type == 'bluetooth' &&
+          saved.address != null &&
+          d.address == saved.address) {
+        return d;
+      }
+      if (d.type == 'usb' &&
+          saved.vendorId != null &&
+          d.vendorId == saved.vendorId &&
+          (saved.productId == null || d.productId == saved.productId)) {
+        return d;
+      }
+    }
+    return null;
+  }
+
+  /// Minta izin akses perangkat USB tertentu (wajib sebelum connect di
+  /// Android 12+ / banyak OEM). Mengembalikan true bila sudah diizinkan.
+  static Future<bool> ensureUsbPermission(PrinterDeviceInfo device) async {
+    if (!Platform.isAndroid) return true;
+    final vendorId = device.vendorId;
+    final productId = device.productId;
+    if (vendorId == null || productId == null) return false;
+    try {
+      final has = await _usbChannel.invokeMethod('hasUsbPermission',
+          {'vendorId': vendorId, 'productId': productId});
+      if (has == true) return true;
+
+      final res = await _usbChannel
+          .invokeMethod('requestUsbPermission',
+              {'vendorId': vendorId, 'productId': productId})
+          .timeout(const Duration(seconds: 90));
+      if (res == true) return true;
+      if (res == false) return false;
+
+      // "pending": dialog izin sedang tampil, poll hasilnya.
+      for (var i = 0; i < 40; i++) {
+        await Future.delayed(const Duration(milliseconds: 500));
+        final check = await _usbChannel.invokeMethod('hasUsbPermission',
+            {'vendorId': vendorId, 'productId': productId});
+        if (check == true) return true;
+      }
+      return false;
+    } catch (_) {
+      // Channel tidak tersedia (mis. non-Android) -> serahkan ke plugin.
+      return true;
+    }
   }
 
   static int? _toInt(dynamic v) {
@@ -345,9 +460,42 @@ class PrinterDeviceService {
   }
 
   /// Kirim bytes mentah ke printer sesuai tipe perangkat.
+  ///
+  /// Dibatasi waktu keseluruhan (25 detik) supaya alur pembayaran tidak
+  /// menggantung bila printer macet — kasir tetap bisa cetak ulang.
   static Future<void> sendBytes(
     PrinterDeviceInfo device,
     List<int> bytes,
+  ) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 25));
+    try {
+      // Jaring pengaman bila ada jeda (mis. jeda antar percobaan) yang
+      // melewati batas waktu.
+      await _sendBytes(device, bytes, deadline)
+          .timeout(const Duration(seconds: 26));
+    } on TimeoutException {
+      throw _printerTimeout();
+    }
+  }
+
+  static PrinterNotAvailableException _printerTimeout() =>
+      const PrinterNotAvailableException(
+        'Printer tidak merespons dalam 25 detik. Pastikan printer menyala '
+        'dan tidak sedang dipakai perangkat lain, lalu cetak ulang.',
+      );
+
+  /// Sisa waktu menuju [deadline] yang dibatasi [max].
+  /// Melempar bila waktu sudah habis supaya retry tidak jalan terus.
+  static Duration _remaining(DateTime deadline, Duration max) {
+    final left = deadline.difference(DateTime.now());
+    if (left <= Duration.zero) throw _printerTimeout();
+    return left < max ? left : max;
+  }
+
+  static Future<void> _sendBytes(
+    PrinterDeviceInfo device,
+    List<int> bytes,
+    DateTime deadline,
   ) async {
     if (device.type == 'bluetooth') {
       final address = device.address;
@@ -372,9 +520,11 @@ class PrinterDeviceService {
           await Future.delayed(const Duration(seconds: 2));
         }
         final BluetoothConnection connection;
+        final connectTimeout =
+            _remaining(deadline, const Duration(seconds: 15));
         try {
           connection = await BluetoothConnection.toAddress(address)
-              .timeout(const Duration(seconds: 15));
+              .timeout(connectTimeout);
         } on TimeoutException {
           continue;
         } catch (e) {
@@ -395,29 +545,120 @@ class PrinterDeviceService {
           }
           continue;
         }
+        var sent = false;
         try {
-          connection.output.add(Uint8List.fromList(bytes.toList()));
-          await connection.output.allSent;
+          // Kirim bertahap per potongan: sebagian printer thermal menolak
+          // paket besar sehingga struk terpotong. Timeout per potongan
+          // membuat kegagalan ikut ter-retry, bukan menggantung.
+          final data = Uint8List.fromList(bytes);
+          const chunkSize = 768;
+          for (var i = 0; i < data.length; i += chunkSize) {
+            final end =
+                (i + chunkSize < data.length) ? i + chunkSize : data.length;
+            connection.output.add(data.sublist(i, end));
+            await connection.output.allSent
+                .timeout(const Duration(seconds: 8));
+            if (end < data.length) {
+              await Future.delayed(const Duration(milliseconds: 25));
+            }
+          }
+          sent = true;
           await Future.delayed(const Duration(milliseconds: 400));
+        } on PrinterNotAvailableException {
+          // Batas waktu habis -> jangan ditelan oleh retry.
+          rethrow;
+        } catch (_) {
+          // Kirim gagal (port sibuk / printer lemot) -> tutup koneksi lalu
+          // biarkan loop mencoba sekali lagi.
+          sent = false;
         } finally {
-          await connection.close();
+          try {
+            await connection.close();
+          } catch (_) {}
         }
-        return;
+        if (sent) return;
       }
       throw PrinterNotAvailableException(
         'Tidak dapat terhubung ke ${device.name}. Pastikan printer menyala, '
         'sudah dipasangkan, dan dalam jangkauan.',
       );
     } else {
-      final vendorId = device.vendorId;
-      final productId = device.productId;
+      // Printer USB bisa dicabut/pasang ulang: identitas tersimpan bisa
+      // basi. Cari ulang berdasarkan vendorId:productId sebelum connect.
+      var target = await _liveUsbTarget(device) ?? device;
+
+      final vendorId = target.vendorId;
+      final productId = target.productId;
       if (vendorId == null || productId == null) {
         throw const PrinterNotAvailableException('ID perangkat USB printer belum ada');
       }
-      final printer = FlutterUsbPrinter();
-      await printer.connect(vendorId, productId);
-      await printer.write(Uint8List.fromList(bytes.toList()));
-      await printer.close();
+      if (!await ensureUsbPermission(target)) {
+        throw PrinterNotAvailableException(
+          'Izin akses USB untuk "${target.name}" ditolak. '
+          'Colok ulang printer lalu izinkan akses perangkat USB.',
+        );
+      }
+
+      Object? lastError;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) {
+          // Cari ulang perangkat: Android kadang baru selesai
+          // menge-enumerasi ulang printer setelah dicolok.
+          await Future.delayed(const Duration(milliseconds: 800));
+          target = await _liveUsbTarget(device) ?? target;
+        }
+        final printer = FlutterUsbPrinter();
+        final connectTimeout = _remaining(deadline, const Duration(seconds: 8));
+        final writeTimeout = _remaining(deadline, const Duration(seconds: 10));
+        try {
+          await printer
+              .connect(target.vendorId ?? vendorId,
+                  target.productId ?? productId)
+              .timeout(connectTimeout);
+          await printer
+              .write(Uint8List.fromList(bytes))
+              .timeout(writeTimeout);
+          return;
+        } catch (e) {
+          lastError = e;
+        } finally {
+          // Selalu tutup: koneksi USB yang menggantung membuat cetak
+          // berikutnya langsung gagal.
+          try {
+            await printer.close();
+          } catch (_) {}
+        }
+      }
+      throw PrinterNotAvailableException(
+        'Gagal mengirim data ke printer USB "${target.name}"'
+        '${lastError == null ? '' : ' ($lastError)'}. '
+        'Colok ulang printer lalu coba lagi.',
+      );
+    }
+  }
+
+  /// Printer USB yang benar-benar terpasang sekarang, untuk memperbarui
+  /// identitas perangkat tersimpan. Null bila channel native tak tersedia.
+  static Future<PrinterDeviceInfo?> _liveUsbTarget(
+      PrinterDeviceInfo saved) async {
+    try {
+      final rawList = await _usbChannel
+          .invokeMethod<List<dynamic>>('getPrinterClassDevices');
+      final live = <PrinterDeviceInfo>[];
+      for (final raw in rawList ?? const []) {
+        final map = Map<String, dynamic>.from(raw as Map);
+        live.add(PrinterDeviceInfo(
+          name: (map['productName'] ?? map['deviceName'] ?? 'USB Printer')
+              .toString(),
+          type: 'usb',
+          vendorId: _toInt(map['vendorId']),
+          productId: _toInt(map['productId']),
+        ));
+      }
+      return resolveSavedDevice(saved, live) ?? saved;
+    } catch (_) {
+      // Channel tidak ada -> pakai data tersimpan apa adanya.
+      return null;
     }
   }
 

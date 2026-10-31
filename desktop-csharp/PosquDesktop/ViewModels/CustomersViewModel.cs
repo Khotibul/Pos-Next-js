@@ -62,8 +62,7 @@ public partial class CustomersViewModel : ViewModelBase
         await RunAsync(async () =>
         {
             await _services.Api.SaveCustomerAsync(customer);
-            StatusMessage = "Pelanggan baru berhasil disimpan.";
-            await RefreshDataAsync();
+            await AfterSaveAsync(customer, isNew: true);
         });
     }
 
@@ -78,9 +77,40 @@ public partial class CustomersViewModel : ViewModelBase
         await RunAsync(async () =>
         {
             await _services.Api.SaveCustomerAsync(updated);
-            StatusMessage = $"Pelanggan “{updated.Name}” diperbarui.";
-            await RefreshDataAsync();
+            await AfterSaveAsync(updated, isNew: false);
         });
+    }
+
+    /// Setelah simpan: bila server terjangkau, muat ulang dari server.
+    /// Bila tidak, jangan berpura-pura sukses penuh — tampilkan bahwa data
+    /// hanya antre sinkronisasi, dan tampilkan barisnya secara lokal supaya
+    /// pengguna tetap melihat pelanggan yang baru dibuat.
+    private async Task AfterSaveAsync(Customer customer, bool isNew)
+    {
+        if (_services.Api.IsOffline)
+        {
+            UpsertLocal(customer);
+            StatusMessage = isNew
+                ? $"Server tidak terjangkau — \"{customer.Name}\" disimpan sementara dan akan disinkronkan otomatis."
+                : $"Server tidak terjangkau — perubahan \"{customer.Name}\" akan disinkronkan otomatis.";
+            return;
+        }
+
+        StatusMessage = isNew
+            ? "Pelanggan baru berhasil disimpan."
+            : $"Pelanggan “{customer.Name}” diperbarui.";
+        await RefreshDataAsync();
+    }
+
+    private void UpsertLocal(Customer customer)
+    {
+        var index = _all.FindIndex(c => c.Id == customer.Id);
+        if (index >= 0) _all[index] = customer;
+        else _all.Add(customer);
+
+        TotalCount = _all.Count;
+        WholesaleCount = _all.Count(c => c.IsWholesale);
+        ApplyFilter();
     }
 
     private Dictionary<string, string>? ShowEditor(Customer? customer)
@@ -97,7 +127,11 @@ public partial class CustomersViewModel : ViewModelBase
                 Key = "type",
                 Label = "Tipe pelanggan",
                 Options = new List<FormOption> { new("RETAIL", "Retail"), new("WHOLESALE", "Grosir / Member") },
-                Value = customer?.CustomerType == "WHOLESALE" || customer?.IsWholesale == true ? "WHOLESALE" : "RETAIL"
+                Value = customer == null
+                    ? "RETAIL"
+                    : customer.CustomerType is "WHOLESALE" or "GROSIR" || customer.IsWholesale
+                        ? "WHOLESALE"
+                        : "RETAIL"
             },
             new()
             {
@@ -140,6 +174,17 @@ public partial class CustomersViewModel : ViewModelBase
         await RunAsync(async () =>
         {
             await _services.Api.DeleteCustomerAsync(customer.Id);
+            if (_services.Api.IsOffline)
+            {
+                // Penghapusan hanya antre di sisi klien; sembunyikan barisnya
+                // agar tidak dianggap masih ada oleh pengguna.
+                _all.RemoveAll(c => c.Id == customer.Id);
+                TotalCount = _all.Count;
+                WholesaleCount = _all.Count(c => c.IsWholesale);
+                ApplyFilter();
+                StatusMessage = $"Server tidak terjangkau — \"{customer.Name}\" akan dihapus otomatis saat tersambung.";
+                return;
+            }
             StatusMessage = "Pelanggan dihapus.";
             await RefreshDataAsync();
         });

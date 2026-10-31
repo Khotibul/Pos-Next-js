@@ -113,6 +113,67 @@ public sealed class ApiClient : IDisposable
         SaveLocalProducts(current.Where(p => p.Id != id).ToList());
     }
 
+    private readonly SemaphoreSlim _stockPersistGate = new(1, 1);
+
+    /// <summary>
+    /// Kurangi stok pada salinan produk lokal setelah transaksi kasir.
+    /// Sebelumnya kasir menarik ulang seluruh katalog (belasan halaman HTTP) setiap
+    /// selesai bayar, sehingga layar macet belasan detik dan struk terasa delay.
+    /// Sinkronisasi penuh tetap tersedia lewat halaman Sinkronisasi.
+    /// </summary>
+    public void ApplyLocalStockDeltas(IReadOnlyList<(string ProductId, string? VariantId, decimal Qty)> deltas)
+    {
+        if (deltas.Count == 0) return;
+
+        List<Product>? snapshot = null;
+        lock (_localProductsLock)
+        {
+            var current = _localProducts;
+            if (current == null) return;
+
+            foreach (var delta in deltas)
+            {
+                if (delta.Qty <= 0) continue;
+                var product = current.Find(p => p.Id == delta.ProductId);
+                if (product == null) continue;
+
+                product.Stock = Math.Max(0, product.Stock - delta.Qty);
+                if (!string.IsNullOrEmpty(delta.VariantId))
+                {
+                    var variant = product.Variants.Find(v => v.Id == delta.VariantId);
+                    if (variant != null) variant.Stock = Math.Max(0, variant.Stock - delta.Qty);
+                }
+            }
+
+            // Salinan dangkal: hanya daftarnya yang disalin supaya serialisasi 34 ribu
+            // record tidak menabrak perubahan koleksi di thread UI.
+            snapshot = new List<Product>(current);
+        }
+
+        _ = PersistLocalStockAsync(snapshot);
+    }
+
+    private async Task PersistLocalStockAsync(List<Product> products)
+    {
+        await _stockPersistGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await Task.Run(() =>
+            {
+                _offline?.Write("products_all", products);
+                _offline?.Write("cache_products", products);
+            }).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Gagal menyimpan stok ke disk tidak boleh membatalkan transaksi kasir.
+        }
+        finally
+        {
+            _stockPersistGate.Release();
+        }
+    }
+
     private void SetOffline()
     {
         if (IsOffline) return;
@@ -525,6 +586,7 @@ public sealed class ApiClient : IDisposable
             ["description"] = string.IsNullOrWhiteSpace(p.Description) ? null : p.Description,
             ["barcode"] = string.IsNullOrWhiteSpace(p.Barcode) ? null : p.Barcode,
             ["qrCode"] = string.IsNullOrWhiteSpace(p.QrCode) ? null : p.QrCode,
+            ["imageUrl"] = string.IsNullOrWhiteSpace(p.ImageUrl) ? null : p.ImageUrl,
             ["categoryId"] = string.IsNullOrWhiteSpace(p.CategoryId) ? null : p.CategoryId,
             ["brandId"] = string.IsNullOrWhiteSpace(p.BrandId) ? null : p.BrandId,
             ["supplierId"] = string.IsNullOrWhiteSpace(p.SupplierId) ? null : p.SupplierId,

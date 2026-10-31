@@ -24,8 +24,12 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] private bool showPolicyLine = true;
 
     [ObservableProperty] private string statusPrinter = "Belum ada printer dipilih";
+    [ObservableProperty] private string printerConnectionInfo = "";
 
-    public ObservableCollection<string> AvailablePrinters { get; } = new();
+    /// Hasil deteksi otomatis (port + USB/Bluetooth/jaringan/virtual).
+    /// Observable agar daftar isi ComboBox ikut ter-refresh saat pindai ulang.
+    [ObservableProperty] private IReadOnlyList<PrinterInfo> detectedPrinters =
+        Array.Empty<PrinterInfo>();
 
     public string TenantName => _services.TenantName;
     public string PlanLabel => _services.PlanLabel;
@@ -33,7 +37,8 @@ public partial class SettingsViewModel : ViewModelBase
     public string UserEmail => _services.User.Email;
     public string UserRole => _services.User.DisplayRole;
     public string DataFolder => _services.Store.DataDirectory;
-    public string AppVersion => "1.1.0";
+    public string AppVersion { get; } =
+        typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.3.0";
     public string SessionInfo => _services.Session == null
         ? "Tidak ada sesi aktif"
         : $"Login {_services.Session.SavedAt:dd/MM/yyyy HH:mm}";
@@ -65,28 +70,62 @@ public partial class SettingsViewModel : ViewModelBase
 
     partial void OnPrinterNameChanged(string value) => UpdatePrinterStatus();
 
-    private void UpdatePrinterStatus() =>
-        StatusPrinter = string.IsNullOrWhiteSpace(PrinterName)
-            ? "Belum ada printer dipilih"
-            : $"Terpilih: {PrinterName.Trim()}";
+    private void UpdatePrinterStatus()
+    {
+        var name = PrinterName?.Trim();
+        var detected = PrinterDiscovery.Find(name, DetectedPrinters);
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            StatusPrinter = "Belum ada printer dipilih";
+            PrinterConnectionInfo = "";
+            return;
+        }
+
+        StatusPrinter = detected == null
+            ? $"Terpilih: {name} (tidak terdeteksi saat ini — printer belum terpasang/offline)"
+            : $"Terpilih: {name}";
+
+        PrinterConnectionInfo = detected == null
+            ? "Nama manual dipertahankan. Colokkan printer lalu klik \"Muat daftar printer\" untuk memastikan portnya."
+            : PrinterDiscovery.Describe(detected);
+    }
 
     [RelayCommand]
     private void RefreshPrinters()
     {
-        AvailablePrinters.Clear();
-        try
-        {
-            foreach (var queue in new System.Printing.LocalPrintServer().GetPrintQueues())
-                AvailablePrinters.Add(queue.Name);
-        }
-        catch
-        {
-            // Layanan spooler tidak tersedia; daftar dikosongkan, nama manual tetap bisa diketik.
-        }
+        // Baca pilihan pengguna SEBELUM daftar diganti. Mengganti ItemsSource
+        // pada ComboBox editable membuat WPF menulis ulang Text dari
+        // SelectedItem — nilai yang dibaca sesudahnya bisa terlanjur berubah
+        // jadi nama item lama, sehingga nama manual dianggap "kosong"/hilang.
+        var current = PrinterName?.Trim();
 
-        if (!string.IsNullOrWhiteSpace(PrinterName) &&
-            !AvailablePrinters.Contains(PrinterName.Trim()))
-            AvailablePrinters.Insert(0, PrinterName.Trim());
+        DetectedPrinters = PrinterDiscovery.Enumerate();
+
+        // Auto-detect hanya mengisi nilai yang **kosong** (belum pernah
+        // dikonfigurasi / baru dikosongkan). Nama yang sudah diketik
+        // pengguna tidak boleh ditimpa: bisa jadi milik printer yang sedang
+        // tidak dicolok, dan menimpanya diam-diam justru menghapus pilihan
+        // yang disengaja.
+        if (string.IsNullOrWhiteSpace(current))
+        {
+            var storedRaw = _services.Store.Settings.PrinterName;
+            var auto = PrinterDiscovery.AutoSelectName(
+                DetectedPrinters,
+                string.IsNullOrWhiteSpace(storedRaw) ? null : storedRaw.Trim());
+
+            PrinterName = auto ?? "";
+            if (!string.IsNullOrWhiteSpace(auto))
+            {
+                _services.Store.Settings.PrinterName = auto;
+                _services.Store.SaveSettings();
+            }
+        }
+        else
+        {
+            // Pulihkan nama manual yang tadi tertimpa oleh ItemsSource.
+            PrinterName = current;
+        }
 
         UpdatePrinterStatus();
     }
@@ -135,16 +174,27 @@ public partial class SettingsViewModel : ViewModelBase
     private void TestPrinter()
     {
         var dialog = new System.Windows.Controls.PrintDialog();
-        if (!string.IsNullOrWhiteSpace(PrinterName))
+        var name = PrinterName?.Trim();
+        if (!string.IsNullOrWhiteSpace(name))
         {
-            try
+            // Pakai deteksi port terbaru agar nama yang sudah dipindai tidak
+            // harus dimuat ulang manual.
+            var found = PrinterDiscovery.Find(name) ?? PrinterDiscovery.Find(name, DetectedPrinters);
+            if (found != null)
             {
-                dialog.PrintQueue = new System.Printing.PrintQueue(
-                    new System.Printing.LocalPrintServer(), PrinterName.Trim());
+                try
+                {
+                    dialog.PrintQueue = new System.Printing.PrintQueue(
+                        new System.Printing.LocalPrintServer(), found.Name);
+                }
+                catch
+                {
+                    // Nama printer tidak ditemukan; pengguna tetap bisa memilih manual.
+                }
             }
-            catch
+            else
             {
-                // Nama printer tidak ditemukan; pengguna tetap bisa memilih manual.
+                StatusMessage = $"Printer \"{name}\" tidak ditemukan di Windows.";
             }
         }
 

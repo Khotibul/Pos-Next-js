@@ -174,7 +174,28 @@ const productUpdateSchema = z.object({
   isFeatured: z.boolean().default(false),
   isConsignment: z.boolean().default(false),
   type: z.string().default("SINGLE"),
+  // URL atau data URI base64 (sama seperti form web). "" = hapus semua foto.
+  imageUrl: z.string().max(4000000).nullish(),
 });
+
+async function syncProductImage(tenantId: string, productId: string, imageUrl: string | null | undefined, alt: string) {
+  if (imageUrl === undefined) return;
+  const raw = (imageUrl ?? "").trim();
+  if (raw === "") {
+    await prisma.productImage.deleteMany({ where: { tenantId, productId } });
+    return;
+  }
+  const existing = await prisma.productImage.findFirst({
+    where: { tenantId, productId },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    select: { id: true },
+  });
+  if (existing) {
+    await prisma.productImage.update({ where: { id: existing.id }, data: { url: raw } });
+  } else {
+    await prisma.productImage.create({ data: { tenantId, productId, url: raw, alt, sortOrder: 0 } });
+  }
+}
 
 // PUT /api/mobile/products/:id — update produk
 export const PUT = withApiHandler(async (req: Request, ctx: Params) => {
@@ -239,6 +260,8 @@ export const PUT = withApiHandler(async (req: Request, ctx: Params) => {
       type: d.type as never,
     },
   });
+
+  await syncProductImage(auth.tenantId, updated.id, d.imageUrl, d.name);
 
   const product = await loadProduct(updated.id, auth.tenantId);
   return apiOk(product ?? { id: updated.id, sku: updated.sku });

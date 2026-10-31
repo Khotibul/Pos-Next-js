@@ -65,6 +65,14 @@
                           EnableColumnVirtualization="True"
                           MaxHeight="640">
                     <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Gambar" Width="80">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Image Width="42" Height="42" Stretch="Uniform" Margin="0,5"
+                                           Source="{Binding ImageUrl, Converter={StaticResource ProductImageConverter}}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTextColumn Header="Nama produk" Binding="{Binding Name}" Width="*" />
                         <DataGridTextColumn Header="SKU" Binding="{Binding Sku}" Width="120" />
                         <DataGridTextColumn Header="Kategori" Binding="{Binding CategoryName}" Width="130" />

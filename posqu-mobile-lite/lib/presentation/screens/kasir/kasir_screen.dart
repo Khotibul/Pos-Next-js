@@ -8,9 +8,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/kasir/kasir_provider.dart';
 import '../../providers/kasir/kasir_state.dart';
 import '../../providers/product/product_provider.dart';
+import '../../providers/sale/sale_provider.dart';
 import '../../providers/shift/shift_provider.dart';
 import '../../providers/auth/auth_provider.dart';
 import '../../providers/customer/customer_provider.dart';
+import '../../../domain/entities/customer.dart';
 import '../../../data/repositories/cashier_shift_repository_impl.dart';
 import '../../../core/widgets/offline_banner.dart';
 import '../../../core/widgets/receipt_preview.dart';
@@ -897,177 +899,19 @@ class _KasirScreenState extends ConsumerState<KasirScreen> {
       builder: (sheetContext) {
         return DraggableScrollableSheet(
           expand: false,
-          initialChildSize: 0.6,
-          maxChildSize: 0.85,
-          builder: (_, controller) {
-            return Consumer(
-              builder: (context, ref2, _) {
-                final async = ref2.watch(customerListProvider);
-                return Column(
-                  children: [
-                    const SizedBox(height: 12),
-                    Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                            color: Theme.of(context).dividerColor,
-                            borderRadius: BorderRadius.circular(4))),
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          Text('Pilih Pelanggan',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.bold)),
-                          const Spacer(),
-                          if (selectedId != null)
-                            TextButton(
-                              onPressed: () {
-                                ref
-                                    .read(kasirStateProvider.notifier)
-                                    .clearCustomer();
-                                Navigator.pop(sheetContext);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content: Text(
-                                            'Pelanggan dihapus — harga normal')));
-                              },
-                              child: const Text('Hapus'),
-                            ),
-                          IconButton(
-                              icon: const Icon(Icons.close),
-                              onPressed: () => Navigator.pop(sheetContext)),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    Expanded(
-                      child: async.when(
-                        data: (customers) {
-                          if (customers.isEmpty) {
-                            return const Center(
-                                child: Text(
-                                    'Belum ada pelanggan. Tambah di menu Pelanggan.'));
-                          }
-                          return ListView.separated(
-                            controller: controller,
-                            padding: const EdgeInsets.all(12),
-                            itemCount: customers.length + 1,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 6),
-                            itemBuilder: (context, index) {
-                              if (index == 0) {
-                                final isSelected = selectedId == null;
-                                return Card(
-                                  color: isSelected
-                                      ? Theme.of(context)
-                                          .colorScheme
-                                          .primaryContainer
-                                      : null,
-                                  child: ListTile(
-                                    leading: const Icon(Icons.person_outline),
-                                    title: const Text('Umum (Retail)'),
-                                    subtitle: const Text('Harga normal'),
-                                    trailing: isSelected
-                                        ? const Icon(Icons.check,
-                                            color: Colors.green)
-                                        : null,
-                                    onTap: () {
-                                      ref
-                                          .read(kasirStateProvider.notifier)
-                                          .clearCustomer();
-                                      Navigator.pop(sheetContext);
-                                    },
-                                  ),
-                                );
-                              }
-                              final c = customers[index - 1];
-                              final isSelected = selectedId == c.id;
-                              final isGrosir =
-                                  c.isWholesale || c.customerType == 'GROSIR';
-                              return Card(
-                                color: isSelected
-                                    ? Theme.of(context)
-                                        .colorScheme
-                                        .primaryContainer
-                                    : null,
-                                child: ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor: isGrosir
-                                        ? Colors.blue
-                                        : Theme.of(context).colorScheme.primary,
-                                    child: Text(
-                                        (c.name.isNotEmpty ? c.name[0] : '?')
-                                            .toUpperCase(),
-                                        style: const TextStyle(
-                                            color: Colors.white)),
-                                  ),
-                                  title: Row(
-                                    children: [
-                                      Expanded(
-                                          child: Text(c.name,
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.w600,
-                                                  fontSize: 13))),
-                                      if (isGrosir)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                              color: Colors.blue,
-                                              borderRadius:
-                                                  BorderRadius.circular(6)),
-                                          child: const Text('GROSIR',
-                                              style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 9,
-                                                  fontWeight: FontWeight.bold)),
-                                        ),
-                                    ],
-                                  ),
-                                  subtitle: Text(c.phone ?? c.city ?? '-',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall),
-                                  trailing: isSelected
-                                      ? const Icon(Icons.check,
-                                          color: Colors.green)
-                                      : null,
-                                  onTap: () {
-                                    ref
-                                        .read(kasirStateProvider.notifier)
-                                        .setCustomer(
-                                            id: c.id,
-                                            name: c.name,
-                                            isWholesale: isGrosir);
-                                    Navigator.pop(sheetContext);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                            content: Text(isGrosir
-                                                ? 'Pelanggan grosir: ${c.name} — harga grosir aktif'
-                                                : 'Pelanggan: ${c.name}')));
-                                  },
-                                ),
-                              );
-                            },
-                          );
-                        },
-                        loading: () =>
-                            const Center(child: CircularProgressIndicator()),
-                        error: (e, _) => Center(child: Text('Gagal: $e')),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            );
-          },
+          initialChildSize: 0.65,
+          maxChildSize: 0.9,
+          minChildSize: 0.4,
+          builder: (_, scrollController) => _CustomerPickerSheet(
+            selectedId: selectedId,
+            scrollController: scrollController,
+            onClose: () => Navigator.pop(sheetContext),
+          ),
         );
       },
     );
   }
+
 
   Future<void> _showSavedCartsSheet() async {
     await showModalBottomSheet(
@@ -1384,6 +1228,239 @@ class _KasirScreenState extends ConsumerState<KasirScreen> {
 }
 
 // ================= KATALOG PRODUK =================
+
+/// Bottom-sheet pemilih pelanggan di kasir.
+///
+/// Dulu menampilkan semua baris apa adanya dari [customerListProvider];
+/// kini menyaring pelanggan nonaktif (tidak bisa dipakai transaksi baru),
+/// menyediakan pencarian nama/telepon di dalam sheet (daftar bisa berisi
+/// ribuan baris), dan menerima kosa kata legacy 'GROSIR' maupun 'WHOLESALE'.
+class _CustomerPickerSheet extends ConsumerStatefulWidget {
+  final String? selectedId;
+  final ScrollController? scrollController;
+  final VoidCallback onClose;
+
+  const _CustomerPickerSheet({
+    required this.selectedId,
+    required this.onClose,
+    this.scrollController,
+  });
+
+  @override
+  ConsumerState<_CustomerPickerSheet> createState() => _CustomerPickerSheetState();
+}
+
+class _CustomerPickerSheetState extends ConsumerState<_CustomerPickerSheet> {
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _isWholesale(Customer c) =>
+      c.isWholesale || c.customerType == 'WHOLESALE' || c.customerType == 'GROSIR';
+
+  @override
+  Widget build(BuildContext context) {
+    final async = ref.watch(customerListProvider);
+    final selectedId = widget.selectedId;
+
+    return Column(
+      children: [
+        const SizedBox(height: 12),
+        Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+                color: Theme.of(context).dividerColor,
+                borderRadius: BorderRadius.circular(4))),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Text('Pilih Pelanggan',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.bold)),
+              const Spacer(),
+              if (selectedId != null)
+                TextButton(
+                  onPressed: () {
+                    ref.read(kasirStateProvider.notifier).clearCustomer();
+                    widget.onClose();
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('Pelanggan dihapus - harga normal')));
+                  },
+                  child: const Text('Hapus'),
+                ),
+              IconButton(
+                  icon: const Icon(Icons.close), onPressed: widget.onClose),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TextField(
+            controller: _searchController,
+            decoration: InputDecoration(
+              hintText: 'Cari nama atau no. telepon…',
+              prefixIcon: const Icon(Icons.search),
+              isDense: true,
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
+            ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Divider(height: 1),
+        Expanded(
+          child: async.when(
+            data: (customers) {
+              final q = _query.trim().toLowerCase();
+              final usable = customers
+                  .where((c) => c.isActive)
+                  .where((c) =>
+                      q.isEmpty ||
+                      c.name.toLowerCase().contains(q) ||
+                      (c.phone ?? '').toLowerCase().contains(q))
+                  .toList();
+
+              final children = <Widget>[];
+
+              if (q.isEmpty) {
+                final isSelectedGeneral = selectedId == null;
+                children.add(Card(
+                  color: isSelectedGeneral
+                      ? Theme.of(context).colorScheme.primaryContainer
+                      : null,
+                  child: ListTile(
+                    leading: const Icon(Icons.person_outline),
+                    title: const Text('Umum (Retail)'),
+                    subtitle: const Text('Harga normal'),
+                    trailing: isSelectedGeneral
+                        ? const Icon(Icons.check, color: Colors.green)
+                        : null,
+                    onTap: () {
+                      ref.read(kasirStateProvider.notifier).clearCustomer();
+                      widget.onClose();
+                    },
+                  ),
+                ));
+              }
+
+              if (usable.isEmpty) {
+                children.add(Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    q.isEmpty
+                        ? 'Belum ada pelanggan aktif. Tambah di menu Pelanggan.'
+                        : 'Tidak ada pelanggan yang cocok dengan "$_query".',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ));
+              }
+
+              for (final c in usable) {
+                final isSelected = selectedId == c.id;
+                final isGrosir = _isWholesale(c);
+                final initial = c.name.trim().isEmpty
+                    ? '?'
+                    : c.name.trim()[0].toUpperCase();
+                children.add(Card(
+                  color: isSelected
+                      ? Theme.of(context).colorScheme.primaryContainer
+                      : null,
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: isGrosir
+                          ? Colors.blue
+                          : Theme.of(context).colorScheme.primary,
+                      child:
+                          Text(initial, style: const TextStyle(color: Colors.white)),
+                    ),
+                    title: Row(
+                      children: [
+                        Expanded(
+                            child: Text(c.name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600, fontSize: 13))),
+                        if (isGrosir)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                                color: Colors.blue,
+                                borderRadius: BorderRadius.circular(6)),
+                            child: const Text('GROSIR',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold)),
+                          ),
+                      ],
+                    ),
+                    subtitle: Text(c.phone ?? c.city ?? '-',
+                        style: Theme.of(context).textTheme.bodySmall),
+                    trailing: isSelected
+                        ? const Icon(Icons.check, color: Colors.green)
+                        : null,
+                    onTap: () {
+                      ref.read(kasirStateProvider.notifier).setCustomer(
+                          id: c.id, name: c.name, isWholesale: isGrosir);
+                      widget.onClose();
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text(isGrosir
+                              ? 'Pelanggan grosir: ${c.name} - harga grosir aktif'
+                              : 'Pelanggan: ${c.name}')));
+                    },
+                  ),
+                ));
+              }
+
+              return ListView(
+                controller: widget.scrollController,
+                padding: const EdgeInsets.all(12),
+                children: children,
+              );
+            },
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline, size: 40),
+                    const SizedBox(height: 12),
+                    Text('Gagal memuat pelanggan: $e', textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () => ref.invalidate(customerListProvider),
+                      child: const Text('Coba lagi'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 class _CatalogPanel extends StatelessWidget {
   final List<Product> products;
@@ -2356,15 +2433,42 @@ class _CartFooter extends StatelessWidget {
         ? null
         : container.read(activeShiftProvider(userId)).valueOrNull;
     final sale = await notifier.checkout(userId, shiftId: activeShift?.id);
+    final printError = notifier.consumePrintError();
     if (!context.mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
+    if (sale == null) {
+      messenger?.showSnackBar(SnackBar(
+        backgroundColor: Colors.redAccent,
+        content: Text('Pembayaran gagal: ${notifier.lastErrorMessage ?? 'transaksi tidak tersimpan'}'),
+      ));
+      return;
+    }
     messenger?.showSnackBar(
       const SnackBar(content: Text('Pembayaran berhasil!')),
     );
-    if (sale != null) {
-      await showReceiptPreview(context, sale, config);
+    await showReceiptPreview(context, sale, config);
+    if (!context.mounted) return;
+    if (printError != null) {
+      // Cetak otomatis gagal (printer mati / tidak terpasang). Jangan diam:
+      // tawarkan cetak ulang lewat pratinjau / dialog cetak sistem.
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        backgroundColor: Colors.orange,
+        duration: const Duration(seconds: 8),
+        content: Text('Struk belum tercetak otomatis: $printError'),
+        action: SnackBarAction(
+          label: 'Cetak ulang',
+          textColor: Colors.white,
+          onPressed: () {
+            if (!context.mounted) return;
+            showReceiptPreview(context, sale, config);
+          },
+        ),
+      ));
     }
     container.invalidate(kasirStateProvider);
+    // Riwayat transaksi harus langsung memuat penjualan barunya tanpa
+    // menunggu tarik-refresh / sinkronisasi berikutnya.
+    container.invalidate(saleListProvider);
   }
 
   Widget _summaryRow(BuildContext context, String label, String value,

@@ -129,6 +129,13 @@ class SyncActions {
   Future<bool> syncNow() async {
     final canSync = _ref.read(canSyncProvider);
     if (!canSync) return false;
+    // Sinkronisasi hanya boleh jalan saat sesi login masih ada. Setelah
+    // logout (atau sesi hangus), timer sinkronisasi bisa saja masih hidup —
+    // jangan sampai menimpa/menarik data memakai token yang sudah dihapus.
+    final authed = _ref
+        .read(authStateProvider)
+        .maybeWhen(authenticated: (_) => true, orElse: () => false);
+    if (!authed) return false;
     if (_isSyncing) return false;
     _isSyncing = true;
     try {

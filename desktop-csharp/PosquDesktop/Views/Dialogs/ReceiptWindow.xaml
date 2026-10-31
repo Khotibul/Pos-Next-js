@@ -114,14 +114,20 @@
             </Border>
         </ScrollViewer>
 
-        <Grid Grid.Row="1" Margin="0,12,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Button Style="{StaticResource SecondaryButton}" Content="Tutup" Click="Close_Click" />
-            <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="Cetak Struk"
-                    Margin="8,0,0,0" Click="Print_Click" />
-        </Grid>
+        <StackPanel Grid.Row="1" Margin="0,12,0,0">
+            <Border x:Name="PrintStatusBanner" Visibility="Collapsed" CornerRadius="8" Padding="10,8"
+                    Background="#FFF8E7" BorderBrush="#FFE0A0" BorderThickness="1" Margin="0,0,0,10">
+                <TextBlock x:Name="PrintStatusLabel" TextWrapping="Wrap" FontSize="11" />
+            </Border>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button Style="{StaticResource SecondaryButton}" Content="Tutup" Click="Close_Click" />
+                <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="Cetak Struk"
+                        Margin="8,0,0,0" Click="Print_Click" />
+            </Grid>
+        </StackPanel>
     </Grid>
 </Window>

@@ -169,6 +169,7 @@ public partial class ProductsViewModel : ViewModelBase
             new() { Key = "sku", Label = "SKU", Required = true, Value = product?.Sku },
             new() { Key = "name", Label = "Nama produk", Required = true, Value = product?.Name },
             new() { Key = "barcode", Label = "Barcode", Value = product?.Barcode },
+            new() { Key = "image", Label = "Gambar produk", IsImage = true, Value = product?.ImageUrl },
             new() { Key = "category", Label = "Kategori", Options = categoryOptions, Value = product?.CategoryId ?? "" },
             new() { Key = "unit", Label = "Satuan", Options = unitOptions, Value = product?.UnitId ?? "" },
             new() { Key = "cost", Label = "Harga beli", Value = (product?.CostPrice ?? 0).ToString("0.##") },
@@ -236,6 +237,7 @@ public partial class ProductsViewModel : ViewModelBase
         product.Sku = values["sku"].Trim();
         product.Name = values["name"].Trim();
         product.Barcode = string.IsNullOrWhiteSpace(values["barcode"]) ? null : values["barcode"].Trim();
+        product.ImageUrl = string.IsNullOrWhiteSpace(values["image"]) ? null : values["image"].Trim();
         product.CategoryId = string.IsNullOrWhiteSpace(values["category"]) ? null : values["category"];
         product.UnitId = string.IsNullOrWhiteSpace(values["unit"]) ? null : values["unit"];
         product.CostPrice = Formatters.ParseMoney(values["cost"]);

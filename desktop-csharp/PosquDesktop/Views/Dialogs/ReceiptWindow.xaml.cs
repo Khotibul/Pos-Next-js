@@ -74,20 +74,41 @@ public partial class ReceiptWindow : Window
         {
             try
             {
-                PrintHelper.Print(_sale, StoreName, _settings, silent: true);
+                var error = PrintHelper.Print(_sale, StoreName, _settings, silent: true);
+                if (error != null)
+                    ShowPrintStatus(error);
             }
-            catch
+            catch (Exception ex)
             {
-                // Cetak otomatis gagal tidak boleh menutup struk.
+                // Cetak otomatis gagal tidak boleh menutup struk — cukup beri
+                // tahu pengguna supaya bisa memakai tombol "Cetak Struk".
+                ShowPrintStatus("Cetak otomatis gagal: " + ex.Message);
             }
         }), DispatcherPriority.ApplicationIdle);
+    }
+
+    private void ShowPrintStatus(string message)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(() => ShowPrintStatus(message));
+            return;
+        }
+        PrintStatusLabel.Text = message;
+        PrintStatusBanner.Visibility = Visibility.Visible;
     }
 
     private void Print_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            PrintHelper.Print(_sale, StoreName, _settings, silent: false);
+            var error = PrintHelper.Print(_sale, StoreName, _settings, silent: false);
+            if (error != null)
+            {
+                MessageBox.Show(error, "Cetak Struk", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            PrintStatusBanner.Visibility = Visibility.Collapsed;
         }
         catch (Exception ex)
         {

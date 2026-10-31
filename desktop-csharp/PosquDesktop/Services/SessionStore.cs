@@ -36,11 +36,28 @@ public static class ReceiptPaper
     public const string Size80mm = "80mm";
     public const string Size58mm = "58mm";
 
-    public sealed record Metrics(double PageWidth, double ContentWidth, double ColumnName, double ColumnAmount, int DashCount);
+    /// <summary>
+    /// Semua ukuran dalam satuan WPF (DIP = 1/96 inci), kecuali nilai font yang
+    /// memakai point. Lebar konten = PageWidth - 2 x padding (4 DIP).
+    /// </summary>
+    public sealed record Metrics(
+        double PageWidth,
+        double ContentWidth,
+        double ColumnName,
+        double ColumnAmount,
+        int DashCount,
+        double FontTitle,
+        double FontBody,
+        double FontSmall,
+        double FontTotal);
+
+    public const double PagePadding = 4;
 
     public static Metrics Resolve(string? paperSize) => paperSize == Size58mm
-        ? new Metrics(PageWidth: 219, ContentWidth: 200, ColumnName: 140, ColumnAmount: 60, DashCount: 30)
-        : new Metrics(PageWidth: 302, ContentWidth: 278, ColumnName: 190, ColumnAmount: 78, DashCount: 42);
+        ? new Metrics(PageWidth: 219, ContentWidth: 211, ColumnName: 115, ColumnAmount: 96,
+            DashCount: 34, FontTitle: 11, FontBody: 7.5, FontSmall: 6.5, FontTotal: 9.5)
+        : new Metrics(PageWidth: 302, ContentWidth: 294, ColumnName: 178, ColumnAmount: 116,
+            DashCount: 42, FontTitle: 13, FontBody: 8.5, FontSmall: 7, FontTotal: 10.5);
 }
 
 public sealed class SessionStore
