@@ -37,7 +37,9 @@ final effectiveApiBaseUrlProvider = Provider<String>((ref) {
   final manualAsync = ref.watch(apiBaseUrlProvider);
   final manual = manualAsync.valueOrNull;
   if (manual != null && isUsableManualApiUrl(manual)) return manual.trim();
-  // Fallback Hive sync (jika Future belum selesai tapi box sudah ada)
+  // Fallback Hive sync (jika Future belum selesai tapi box sudah ada).
+  // Sumber kebenaran kini SQLite (app_settings_table); repository selalu
+  // menulis mirror ke Hive sehingga fallback ini tetap terisi.
   try {
     if (Hive.isBoxOpen('settings')) {
       final boxManual = Hive.box('settings').get('API_BASE_URL') as String?;

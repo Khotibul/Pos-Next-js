@@ -125,6 +125,9 @@ pw.Document buildReceiptPdf(Sale sale, ReceiptConfig config) {
                 style: const pw.TextStyle(fontSize: 7.5)),
             pw.Text(_formatDate(sale.createdAt),
                 style: const pw.TextStyle(fontSize: 7.5)),
+            if (sale.customerName?.trim().isNotEmpty ?? false)
+              pw.Text('Pelanggan: ${sale.customerName!.trim()}',
+                  style: const pw.TextStyle(fontSize: 7.5)),
             pw.SizedBox(height: 4),
             ...rows,
             ...summary,

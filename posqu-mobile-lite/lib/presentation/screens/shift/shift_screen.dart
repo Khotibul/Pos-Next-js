@@ -45,6 +45,7 @@ class ShiftScreen extends ConsumerWidget {
 
     final activeShiftAsync = ref.watch(activeShiftProvider(userId));
     final shiftsAsync = ref.watch(shiftsListProvider);
+    final openShiftsAsync = ref.watch(openShiftsProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -56,6 +57,7 @@ class ShiftScreen extends ConsumerWidget {
             onPressed: () {
               ref.invalidate(activeShiftProvider(userId));
               ref.invalidate(shiftsListProvider);
+              ref.invalidate(openShiftsProvider);
             },
           ),
         ],
@@ -64,6 +66,7 @@ class ShiftScreen extends ConsumerWidget {
         onRefresh: () async {
           ref.invalidate(activeShiftProvider(userId));
           ref.invalidate(shiftsListProvider);
+          ref.invalidate(openShiftsProvider);
           // tunggu keduanya selesai
           try {
             await ref.read(activeShiftProvider(userId).future);
@@ -71,10 +74,28 @@ class ShiftScreen extends ConsumerWidget {
           try {
             await ref.read(shiftsListProvider.future);
           } catch (_) {}
+          try {
+            await ref.read(openShiftsProvider.future);
+          } catch (_) {}
         },
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            // Kelola shift yang masih terbuka milik akun lain / sisa data lama —
+            // inilah yang menghalangi "Buka Shift" (guard satu shift perangkat).
+            openShiftsAsync.when(
+              data: (openShifts) {
+                final others =
+                    openShifts.where((s) => s.cashierId != userId).toList();
+                if (others.isEmpty) return const SizedBox.shrink();
+                return _OtherOpenShiftsCard(
+                  shifts: others,
+                  onClose: (shift) => _closeShift(context, ref, shift, userId),
+                );
+              },
+              loading: () => const SizedBox.shrink(),
+              error: (_, __) => const SizedBox.shrink(),
+            ),
             activeShiftAsync.when(
               data: (activeShift) {
                 if (activeShift == null) {
@@ -109,6 +130,7 @@ class ShiftScreen extends ConsumerWidget {
                 TextButton.icon(
                   onPressed: () {
                     ref.invalidate(shiftsListProvider);
+                    ref.invalidate(openShiftsProvider);
                   },
                   icon: const Icon(Icons.history, size: 16),
                   label: const Text('Muat ulang'),
@@ -127,7 +149,16 @@ class ShiftScreen extends ConsumerWidget {
                   );
                 }
                 return Column(
-                  children: shifts.map((s) => _ShiftHistoryTile(shift: s)).toList(),
+                  children: shifts
+                      .map((s) => _ShiftHistoryTile(
+                            shift: s,
+                            // Shift masih OPEN → bisa langsung ditutup dari riwayat
+                            // (kelola shift terbuka, termasuk milik akun lain).
+                            onClose: s.status == 'OPEN'
+                                ? () => _closeShift(context, ref, s, userId)
+                                : null,
+                          ))
+                      .toList(),
                 );
               },
               loading: () => const Card(
@@ -215,15 +246,21 @@ class ShiftScreen extends ConsumerWidget {
 
     if (!context.mounted) return;
     final openingCash = double.tryParse(rawOpening.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    final ok = await ref.read(shiftControllerProvider.notifier).open(
-          userId,
-          openingCash: openingCash,
-          openNote: rawNote.trim().isEmpty ? null : rawNote.trim(),
-        );
+    final shiftController = ref.read(shiftControllerProvider.notifier);
+    final ok = await shiftController.open(
+      userId,
+      openingCash: openingCash,
+      openNote: rawNote.trim().isEmpty ? null : rawNote.trim(),
+    );
     if (!context.mounted) return;
     ref.invalidate(shiftsListProvider);
+    ref.invalidate(activeShiftProvider(userId));
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(ok ? 'Shift berhasil dibuka' : 'Gagal membuka shift')),
+      SnackBar(
+        content: Text(ok
+            ? 'Shift berhasil dibuka'
+            : (shiftController.lastOpenError ?? 'Gagal membuka shift')),
+      ),
     );
   }
 
@@ -321,6 +358,85 @@ class ShiftScreen extends ConsumerWidget {
   }
 }
 
+/// Daftar shift OPEN milik akun lain / sisa data yang masih terbuka di
+/// perangkat — harus bisa ditutup dari sini supaya buka shift tidak terblokir.
+class _OtherOpenShiftsCard extends StatelessWidget {
+  final List<CashierShift> shifts;
+  final ValueChanged<CashierShift> onClose;
+  const _OtherOpenShiftsCard({required this.shifts, required this.onClose});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme;
+    return Card(
+      color: Colors.orange.shade50,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: Colors.orange.shade200),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.warning_amber_rounded,
+                    color: Colors.orange.shade800, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Shift masih terbuka (${shifts.length})',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.orange.shade900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Shift berikut menghalangi buka shift baru di perangkat ini. '
+              'Tutup dulu bila sudah selesai dipakai.',
+              style: TextStyle(fontSize: 12, color: color.onSurfaceVariant),
+            ),
+            const SizedBox(height: 4),
+            ...shifts.map(
+              (shift) => ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.timelapse, color: Colors.orange.shade800),
+                title: Text(
+                  'Dibuka ${DateFormatter.formatDate(shift.openedAt)} • '
+                  '${DateFormatter.formatTime(shift.openedAt)}',
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  shift.openNote != null && shift.openNote!.isNotEmpty
+                      ? 'Catatan: ${shift.openNote}'
+                      : 'Kasir: ${shift.cashierId}',
+                  style: const TextStyle(fontSize: 11),
+                ),
+                trailing: FilledButton.tonal(
+                  onPressed: () => onClose(shift),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: Colors.orange.shade200,
+                  ),
+                  child: const Text('Tutup Shift',
+                      style: TextStyle(fontSize: 12)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _NoActiveShiftCard extends StatelessWidget {
   final VoidCallback onOpen;
   const _NoActiveShiftCard({required this.onOpen});
@@ -410,7 +526,10 @@ class _ActiveShiftCard extends StatelessWidget {
 
 class _ShiftHistoryTile extends StatelessWidget {
   final CashierShift shift;
-  const _ShiftHistoryTile({required this.shift});
+
+  /// Diisi hanya untuk shift berstatus OPEN → tap untuk langsung tutup.
+  final VoidCallback? onClose;
+  const _ShiftHistoryTile({required this.shift, this.onClose});
   @override
   Widget build(BuildContext context) {
     final isOpen = shift.status == 'OPEN';
@@ -421,6 +540,7 @@ class _ShiftHistoryTile extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
+        onTap: onClose,
         leading: Icon(isOpen ? Icons.timelapse : Icons.check_circle, color: isOpen ? Colors.orange : Colors.green),
         title: Text('Shift ${DateFormatter.formatDate(shift.openedAt)}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),

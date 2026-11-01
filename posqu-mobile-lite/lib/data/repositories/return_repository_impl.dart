@@ -95,10 +95,38 @@ class ReturnRepositoryImpl implements ReturnRepository {
             ),
           );
         }
+        await _applyStockChanges(returnData.items, returnData.type);
       });
       return Right(returnData.copyWith(id: returnId));
     } catch (e) {
       return Left(DatabaseFailure(message: 'Gagal menyimpan retur: $e'));
+    }
+  }
+
+  /// Sesuaikan stok lokal saat retur dibuat — atomik dengan penyimpanan retur
+  /// (dalam transaksi yang sama, sehingga gagal simpan = stok tidak berubah).
+  /// - retur jual ('sale'): barang kembali ke gudang → stok NAIK,
+  /// - retur beli ('purchase'): barang dikirim balik ke supplier → stok TURUN.
+  /// Item retur hanya menyimpan productId (tanpa varian), jadi stok dasar
+  /// produk yang disesuaikan — sama seperti stok dasar saat checkout.
+  Future<void> _applyStockChanges(List<ReturnItem> items, String type) async {
+    if (type != 'sale' && type != 'purchase') return;
+    final deltas = <String, int>{};
+    for (final item in items) {
+      if (item.productId.isEmpty) continue;
+      deltas[item.productId] =
+          (deltas[item.productId] ?? 0) + item.quantity.round();
+    }
+    for (final entry in deltas.entries) {
+      final product = await database.productDao.getById(entry.key);
+      if (product == null) continue;
+      final next = type == 'sale'
+          ? product.stock + entry.value
+          : product.stock - entry.value;
+      await database.productDao.updateStock(
+        entry.key,
+        next.clamp(0, 1 << 31).toInt(),
+      );
     }
   }
 

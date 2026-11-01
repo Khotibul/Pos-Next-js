@@ -18,10 +18,11 @@ class CategoryListScreen extends ConsumerWidget {
       body: categoriesAsync.when(
         data: (categories) {
           if (categories.isEmpty) {
-            return const EmptyState(
+            return EmptyState(
               icon: Icons.category_outlined,
               title: 'Belum ada kategori',
               actionLabel: 'Tambah Kategori',
+              onAction: () => context.push('/categories/add'),
             );
           }
           return ListView.builder(

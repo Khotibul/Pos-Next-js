@@ -18,10 +18,11 @@ class SupplierListScreen extends ConsumerWidget {
       body: suppliersAsync.when(
         data: (suppliers) {
           if (suppliers.isEmpty) {
-            return const EmptyState(
+            return EmptyState(
               icon: Icons.local_shipping_outlined,
               title: 'Belum ada supplier',
               actionLabel: 'Tambah Supplier',
+              onAction: () => context.push('/suppliers/add'),
             );
           }
           return ListView.builder(

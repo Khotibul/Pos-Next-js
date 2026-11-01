@@ -29,10 +29,60 @@ class CashierShiftDao extends DatabaseAccessor<AppDatabase>
   }
 
   Future<CashierShiftsTableData?> getActiveShift(String cashierId) {
+    // orderBy + limit(1): kalau ada sisa baris OPEN ganda, tetap ambil yang
+    // terbaru tanpa melempar StateError (getSingleOrNull >1 baris dulu crash).
     return (select(cashierShiftsTable)
           ..where((t) =>
-              t.cashierId.equals(cashierId) & t.status.equals('OPEN')))
+              t.cashierId.equals(cashierId) & t.status.equals('OPEN'))
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.openedAt, mode: OrderingMode.desc),
+            (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.desc),
+            (t) => OrderingTerm(expression: t.id, mode: OrderingMode.desc),
+          ])
+          ..limit(1))
         .getSingleOrNull();
+  }
+
+  /// Semua shift berstatus OPEN, terbaru di atas.
+  Future<List<CashierShiftsTableData>> getOpenShifts() {
+    return (select(cashierShiftsTable)
+          ..where((t) => t.status.equals('OPEN'))
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.openedAt, mode: OrderingMode.desc),
+            (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.desc),
+            (t) => OrderingTerm(expression: t.id, mode: OrderingMode.desc),
+          ]))
+        .get();
+  }
+
+  /// Rapikan riwayat: kalau satu kasir punya lebih dari satu shift OPEN
+  /// (duplikat dari bug lama), tutup semua kecuali yang terbaru.
+  /// Return jumlah baris yang ditutup.
+  Future<int> closeDuplicateOpenShifts() async {
+    final open = await getOpenShifts();
+    final byCashier = <String, List<CashierShiftsTableData>>{};
+    for (final shift in open) {
+      byCashier.putIfAbsent(shift.cashierId, () => []).add(shift);
+    }
+
+    var closed = 0;
+    final now = DateTime.now();
+    for (final rows in byCashier.values) {
+      if (rows.length <= 1) continue; // getOpenShifts sudah urut terbaru dulu
+      for (final duplicate in rows.skip(1)) {
+        closed += await (update(cashierShiftsTable)
+              ..where((t) => t.id.equals(duplicate.id)))
+            .write(CashierShiftsTableCompanion(
+          status: const Value('CLOSED'),
+          closedAt: Value(now),
+          closeNote:
+              const Value('Ditutup otomatis: shift ganda di perangkat ini'),
+          isSynced: const Value(false),
+          updatedAt: Value(now),
+        ));
+      }
+    }
+    return closed;
   }
 
   Future<CashierShiftsTableData?> getById(String id) {

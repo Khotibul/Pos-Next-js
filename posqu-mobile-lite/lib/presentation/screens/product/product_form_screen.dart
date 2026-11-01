@@ -126,11 +126,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     super.dispose();
   }
 
-  Future<void> _pickPhoto() async {
+  Future<void> _pickPhoto(ImageSource source) async {
     try {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
-        source: ImageSource.gallery,
+        source: source,
         maxWidth: 1024,
         imageQuality: 80,
       );
@@ -139,11 +139,12 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final isCamera = source == ImageSource.camera;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Pemilih foto tidak tersedia di perangkat ini. Salin file ke perangkat lalu tempel jalurnya di kolom path.',
-            ),
+          SnackBar(
+            content: Text(isCamera
+                ? 'Kamera tidak bisa dibuka. Izinkan akses kamera di Pengaturan aplikasi, lalu coba lagi.'
+                : 'Pemilih foto tidak tersedia di perangkat ini. Salin file ke perangkat lalu tempel jalurnya di kolom path.'),
           ),
         );
       }
@@ -753,14 +754,30 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: _pickPhoto,
-                      icon: const Icon(Icons.photo_library_outlined, size: 18),
-                      label: const Text('Pilih dari Galeri'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _pickPhoto(ImageSource.camera),
+                            icon: const Icon(Icons.photo_camera_outlined,
+                                size: 18),
+                            label: const Text('Kamera'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _pickPhoto(ImageSource.gallery),
+                            icon: const Icon(Icons.photo_library_outlined,
+                                size: 18),
+                            label: const Text('Galeri'),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Di desktop, tempel jalur file di bawah.',
+                      'Foto dipotong otomatis maks. 1024 px.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],

@@ -129,6 +129,45 @@ class DioClient {
     }
   }
 
+  /// Probe nyata ke base URL efektif (EnvConfig / URL manual Pengaturan).
+  /// Status apa pun < 500 berarti host terjangkau dari jaringan ini (WiFi/Seluler);
+  /// timeout/exception = tidak terjangkau → penyebab sinkronisasi "tidak jalan"
+  /// bisa langsung dilihat user di layar Sinkronisasi.
+  Future<ServerProbe> probeServer() async {
+    final stopwatch = Stopwatch()..start();
+    try {
+      final res = await _dio.get(
+        '',
+        options: Options(
+          validateStatus: (s) => s != null && s < 500,
+          sendTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+          // Probe harus cepat: lewati retry interceptor (backoff 4×).
+          extra: const {'retries': 4},
+        ),
+      );
+      return ServerProbe(
+        ok: true,
+        statusCode: res.statusCode,
+        millis: stopwatch.elapsedMilliseconds,
+        message: 'Terhubung ke server (HTTP ${res.statusCode})',
+      );
+    } on DioException catch (e) {
+      return ServerProbe(
+        ok: false,
+        statusCode: e.response?.statusCode,
+        millis: stopwatch.elapsedMilliseconds,
+        message: describeDioError(e),
+      );
+    } catch (e) {
+      return ServerProbe(
+        ok: false,
+        millis: stopwatch.elapsedMilliseconds,
+        message: 'Gagal menghubungi server: $e',
+      );
+    }
+  }
+
   InterceptorsWrapper _authInterceptor() {
     return InterceptorsWrapper(
       onRequest: (options, handler) async {
@@ -185,5 +224,54 @@ class DioClient {
 
   void updateBaseUrl(String newUrl) {
     _dio.options.baseUrl = newUrl;
+  }
+}
+
+/// Hasil probe singkat ke server (dipakai layar Sinkronisasi & Tes Koneksi).
+class ServerProbe {
+  final bool ok;
+  final int? statusCode;
+  final int millis;
+  final String message;
+
+  const ServerProbe({
+    required this.ok,
+    this.statusCode,
+    required this.millis,
+    required this.message,
+  });
+}
+
+/// Ubah DioException jadi pesan penyebab yang bisa dibaca user
+/// (dipakai tombol Sinkronisasi & Tes Koneksi, bukan "cek koneksi" generik).
+String describeDioError(DioException e) {
+  final status = e.response?.statusCode;
+  final data = e.response?.data;
+  final serverMessage = (data is Map && data['message'] is String)
+      ? data['message'] as String
+      : null;
+  final path = e.requestOptions.path;
+
+  switch (e.type) {
+    case DioExceptionType.connectionTimeout:
+      return 'Koneksi ke server timeout ($path)';
+    case DioExceptionType.transformTimeout:
+      return 'Server lambat merespons ($path)';
+    case DioExceptionType.sendTimeout:
+      return 'Gagal mengirim data ke server ($path)';
+    case DioExceptionType.receiveTimeout:
+      return 'Server lambat merespons ($path)';
+    case DioExceptionType.badCertificate:
+      return 'Sertifikat server tidak valid';
+    case DioExceptionType.badResponse:
+      return serverMessage ?? 'Server merespons error $status ($path)';
+    case DioExceptionType.cancel:
+      return 'Permintaan dibatalkan';
+    case DioExceptionType.connectionError:
+      return 'Tidak bisa terhubung ke server — periksa jaringan WiFi/Seluler';
+    case DioExceptionType.unknown:
+      if (status != null) return serverMessage ?? 'Server merespons $status ($path)';
+      return serverMessage ??
+          'Gagal terhubung: ${e.message ?? e.error ?? 'jaringan tidak stabil'}';
   }
 }

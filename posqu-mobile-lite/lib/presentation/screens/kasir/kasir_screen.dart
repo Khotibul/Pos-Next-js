@@ -345,12 +345,91 @@ class _KasirScreenState extends ConsumerState<KasirScreen> {
   }
 
   Widget _buildNoShiftBlock(BuildContext context, String userId) {
+    // Kelola shift yang masih terbuka milik akun lain / sisa data —
+    // tanpa ini user terkunci: buka shift ditolak tapi tidak ada cara menutup.
+    final openShifts =
+        ref.watch(openShiftsProvider).valueOrNull ?? const <CashierShift>[];
+    final others =
+        openShifts.where((s) => s.cashierId != userId).toList();
+
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (others.isNotEmpty) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade50,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.orange.shade200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.warning_amber_rounded,
+                            color: Colors.orange.shade800, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Shift masih terbuka (${others.length})',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.orange.shade900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Shift berikut menghalangi buka shift baru di perangkat '
+                      'ini. Tutup dulu bila sudah selesai dipakai.',
+                      style: TextStyle(
+                          fontSize: 12,
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 4),
+                    ...others.map(
+                      (shift) => ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.timelapse,
+                            color: Colors.orange.shade800),
+                        title: Text(
+                          'Dibuka ${DateFormatter.formatDate(shift.openedAt)} • '
+                          '${DateFormatter.formatTime(shift.openedAt)}',
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          shift.openNote != null && shift.openNote!.isNotEmpty
+                              ? 'Catatan: ${shift.openNote}'
+                              : 'Kasir: ${shift.cashierId}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        trailing: FilledButton.tonal(
+                          onPressed: () => _closeShift(context, shift, userId),
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            backgroundColor: Colors.orange.shade200,
+                          ),
+                          child: const Text('Tutup Shift',
+                              style: TextStyle(fontSize: 12)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
@@ -1071,16 +1150,21 @@ class _KasirScreenState extends ConsumerState<KasirScreen> {
 
     final openingCash =
         double.tryParse(rawOpening.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    final ok = await ref.read(shiftControllerProvider.notifier).open(
-          userId,
-          openingCash: openingCash,
-          openNote: rawOpenNote.trim().isEmpty ? null : rawOpenNote.trim(),
-        );
+    final shiftController = ref.read(shiftControllerProvider.notifier);
+    final ok = await shiftController.open(
+      userId,
+      openingCash: openingCash,
+      openNote: rawOpenNote.trim().isEmpty ? null : rawOpenNote.trim(),
+    );
     if (!context.mounted) return;
+    // Sukses ATAU gagal (mis. duplikat shift dibersihkan) → segarkan shift aktif.
+    ref.invalidate(activeShiftProvider(userId));
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.showSnackBar(
       SnackBar(
-        content: Text(ok ? 'Shift berhasil dibuka' : 'Gagal membuka shift'),
+        content: Text(ok
+            ? 'Shift berhasil dibuka'
+            : (shiftController.lastOpenError ?? 'Gagal membuka shift')),
       ),
     );
   }

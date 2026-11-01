@@ -24,6 +24,7 @@ import 'tables/receivables_table.dart';
 import 'tables/payables_table.dart';
 import 'tables/brands_table.dart';
 import 'tables/units_table.dart';
+import 'tables/app_settings_table.dart';
 import 'daos/user_dao.dart';
 import 'daos/category_dao.dart';
 import 'daos/product_dao.dart';
@@ -38,6 +39,7 @@ import 'daos/cash_transaction_dao.dart';
 import 'daos/sync_queue_dao.dart';
 import 'daos/receivable_dao.dart';
 import 'daos/payable_dao.dart';
+import 'daos/app_settings_dao.dart';
 
 part 'app_database.g.dart';
 
@@ -64,9 +66,11 @@ part 'app_database.g.dart';
     PayablePaymentsTable,
     BrandsTable,
     UnitsTable,
+    AppSettingsTable,
   ],
   daos: [
     UserDao,
+    AppSettingsDao,
     CategoryDao,
     ProductDao,
     SupplierDao,
@@ -85,8 +89,11 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
+  /// Untuk unit test (memory) — jangan dipakai di aplikasi.
+  AppDatabase.forTesting(super.executor);
+
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration {
@@ -142,6 +149,11 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(saleItemsTable, saleItemsTable.variantId);
           await m.addColumn(saleItemsTable, saleItemsTable.variantName);
           await m.addColumn(saleItemsTable, saleItemsTable.priceOverridden);
+        }
+        if (from < 9) {
+          // Pengaturan aplikasi pindah ke SQLite supaya tetap tersimpan
+          // walau sistem logout (Hive box settings lama di-migrasi lazily).
+          await m.createTable(appSettingsTable);
         }
       },
       beforeOpen: (details) async {

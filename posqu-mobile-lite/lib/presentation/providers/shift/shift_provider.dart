@@ -19,6 +19,16 @@ final shiftsListProvider = FutureProvider<List<CashierShift>>((ref) async {
   return result.fold((_) => <CashierShift>[], (list) => list);
 });
 
+/// SEMUA shift berstatus OPEN di perangkat ini — bukan hanya milik user yang
+/// login. Dasar fitur "Kelola shift yang masih terbuka": shift milik akun lain
+/// / sisa data lama yang menghalangi buka shift harus bisa dilihat & ditutup
+/// dari UI (bukan cuma lewat error).
+final openShiftsProvider = FutureProvider<List<CashierShift>>((ref) async {
+  final repository = ref.read(cashierShiftRepositoryProvider);
+  final result = await repository.getOpenShifts();
+  return result.fold((_) => <CashierShift>[], (list) => list);
+});
+
 final shiftControllerProvider =
     StateNotifierProvider<ShiftController, AsyncValue<CashierShift?>>((ref) {
   final repository = ref.read(cashierShiftRepositoryProvider);
@@ -35,12 +45,19 @@ class ShiftController extends StateNotifier<AsyncValue<CashierShift?>> {
         _ref = ref,
         super(const AsyncValue.loading());
 
+  String? _lastOpenError;
+
+  /// Alasan terakhir buka shift gagal (mis. "shift masih terbuka") —
+  /// dibaca layar Kasir/Shift untuk menampilkan pesan yang jelas.
+  String? get lastOpenError => _lastOpenError;
+
   Future<bool> open(
     String cashierId, {
     String? branchId,
     double openingCash = 0,
     String? openNote,
   }) async {
+    _lastOpenError = null;
     state = const AsyncValue.loading();
     final now = DateTime.now();
     final shift = CashierShift(
@@ -54,12 +71,21 @@ class ShiftController extends StateNotifier<AsyncValue<CashierShift?>> {
       openNote: openNote,
     );
     final result = await _repository.openShift(shift);
-    final ok = result.fold((_) => false, (_) => true);
+    final ok = result.fold(
+      (failure) {
+        _lastOpenError = failure.message;
+        return false;
+      },
+      (_) => true,
+    );
     if (ok) {
       state = AsyncValue.data(shift);
       _invalidate(cashierId);
     } else {
       state = const AsyncValue.data(null);
+      // Gagal bisa karena penolakan (shift masih ada) setelah riwayat duplikat
+      // dibersihkan — segarkan supaya layar menampilkan keadaan terbaru.
+      _invalidate(cashierId);
     }
     return ok;
   }
@@ -109,5 +135,6 @@ class ShiftController extends StateNotifier<AsyncValue<CashierShift?>> {
   void _invalidate(String cashierId) {
     _ref.invalidate(activeShiftProvider(cashierId));
     _ref.invalidate(shiftsListProvider);
+    _ref.invalidate(openShiftsProvider);
   }
 }

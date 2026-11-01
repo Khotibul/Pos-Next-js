@@ -51,6 +51,12 @@ class PurchaseDao extends DatabaseAccessor<AppDatabase> with _$PurchaseDaoMixin 
     return (delete(purchasesTable)..where((t) => t.id.equals(id))).go();
   }
 
+  Future<int> deleteItems(String purchaseOrderId) {
+    return (delete(purchaseItemsTable)
+          ..where((t) => t.purchaseOrderId.equals(purchaseOrderId)))
+        .go();
+  }
+
   Future<List<PurchasesTableData>> getUnsynced() {
     return (select(purchasesTable)..where((t) => t.isSynced.equals(false))).get();
   }

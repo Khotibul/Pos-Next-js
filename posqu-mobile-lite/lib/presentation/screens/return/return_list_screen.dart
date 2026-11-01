@@ -20,10 +20,11 @@ class ReturnListScreen extends ConsumerWidget {
       body: returnsAsync.when(
         data: (returns) {
           if (returns.isEmpty) {
-            return const EmptyState(
+            return EmptyState(
               icon: Icons.assignment_return_outlined,
               title: 'Belum ada retur',
               actionLabel: 'Buat Retur',
+              onAction: () => context.push('/returns/add'),
             );
           }
           return ListView.builder(

@@ -11,6 +11,10 @@ abstract class CashierShiftRepository {
     DateTime? endDate,
   });
   Future<Either<Failure, CashierShift>> getActiveShift(String cashierId);
+
+  /// Semua shift berstatus OPEN di perangkat ini (bisa milik akun lain) —
+  /// dasar fitur "Kelola shift yang masih terbuka" (tutup dulu → buka baru).
+  Future<Either<Failure, List<CashierShift>>> getOpenShifts();
   Future<Either<Failure, CashierShift>> openShift(CashierShift shift);
   Future<Either<Failure, CashierShift>> closeShift(CashierShift shift);
   Future<Either<Failure, CashierShift>> getShift(String id);

@@ -100,6 +100,20 @@ class CashierShiftRepositoryImpl implements CashierShiftRepository {
   @override
   Future<Either<Failure, CashierShift>> openShift(CashierShift shift) async {
     try {
+      // 1) Rapikan duplikat shift OPEN sisa bug lama (riwayat tetap rapi).
+      await database.cashierShiftDao.closeDuplicateOpenShifts();
+      // 2) Satu perangkat hanya boleh menjalankan satu shift — kalau masih ada
+      //    shift terbuka, buka shift baru DITOLAK (user harus tutup dulu).
+      final openShifts = await database.cashierShiftDao.getOpenShifts();
+      if (openShifts.isNotEmpty) {
+        final mine = openShifts.first.cashierId == shift.cashierId;
+        return Left(CacheFailure(
+          message: mine
+              ? 'Shift kasir masih terbuka. Tutup shift aktif dulu sebelum membuka shift baru.'
+              : 'Di perangkat ini masih ada shift kasir lain yang terbuka. '
+                  'Tutup shift tersebut dulu lewat daftar "Shift masih terbuka" di layar ini atau menu Shift.',
+        ));
+      }
       final now = DateTime.now();
       final data = shift.copyWith(openedAt: now, createdAt: now, updatedAt: now);
       await database.cashierShiftDao.insertShift(
@@ -186,6 +200,7 @@ class CashierShiftRepositoryImpl implements CashierShiftRepository {
   @override
   Future<Either<Failure, CashierShift>> getActiveShift(String cashierId) async {
     try {
+      await database.cashierShiftDao.closeDuplicateOpenShifts();
       final shift = await database.cashierShiftDao.getActiveShift(cashierId);
       if (shift == null) {
         return const Left(DatabaseFailure(message: 'Tidak ada shift aktif'));
@@ -193,6 +208,19 @@ class CashierShiftRepositoryImpl implements CashierShiftRepository {
       return Right(_toEntity(shift));
     } catch (e) {
       return const Left(DatabaseFailure(message: 'Gagal mengambil shift aktif'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<CashierShift>>> getOpenShifts() async {
+    try {
+      // Rapikan duplikat dulu supaya daftar kelola menampilkan keadaan bersih.
+      await database.cashierShiftDao.closeDuplicateOpenShifts();
+      final open = await database.cashierShiftDao.getOpenShifts();
+      return Right(open.map((s) => _toEntity(s)).toList());
+    } catch (e) {
+      return const Left(
+          DatabaseFailure(message: 'Gagal mengambil daftar shift terbuka'));
     }
   }
 
@@ -217,6 +245,7 @@ class CashierShiftRepositoryImpl implements CashierShiftRepository {
     DateTime? endDate,
   }) async {
     try {
+      await database.cashierShiftDao.closeDuplicateOpenShifts();
       final shifts = await database.cashierShiftDao.getAll(
         startDate: startDate,
         endDate: endDate,

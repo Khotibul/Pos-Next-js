@@ -728,6 +728,10 @@ class PrinterDeviceService {
     buffer.addAll(_enc('${line()}\n'));
     buffer.addAll(_enc('No  : ${sale.invoiceNo}\n'));
     buffer.addAll(_enc('Tgl : $dateStr\n'));
+    final customer = sale.customerName?.trim();
+    if (customer != null && customer.isNotEmpty) {
+      buffer.addAll(_enc('Pel : $customer\n'));
+    }
     buffer.addAll(_enc('${line()}\n'));
 
     for (final item in sale.items) {

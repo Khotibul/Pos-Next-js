@@ -181,18 +181,16 @@ class SaleRepositoryImpl implements SaleRepository {
               stock: (variant.stock - item.qty).round().clamp(0, 1 << 31),
             );
           }).toList();
-          await database.productDao.upsertProduct(
-            ProductsTableCompanion(
-              id: Value(item.productId),
-              stock:
-                  Value((product.stock - item.qty.round()).clamp(0, 1 << 31)),
-              variantsJson: Value(jsonEncode(
-                updatedVariants
-                    .map((v) =>
-                        ProductVariantModel.fromEntity(v, productId: product.id)
-                            .toJson())
-                    .toList(),
-              )),
+          // UPDATE stok & varian — jangan upsert parsial: insertOnConflictUpdate
+          // memvalidasi kolom wajib (sku, name) sehingga membuang InvalidDataException.
+          await database.productDao.updateStockAndVariants(
+            item.productId,
+            (product.stock - item.qty.round()).clamp(0, 1 << 31),
+            jsonEncode(
+              updatedVariants
+                  .map((v) => ProductVariantModel.fromEntity(v, productId: product.id)
+                      .toJson())
+                  .toList(),
             ),
           );
         }
@@ -390,9 +388,10 @@ class SaleRepositoryImpl implements SaleRepository {
   Future<Either<Failure, Sale>> getSale(String id) async {
     try {
       final sale = await database.saleDao.getById(id);
-      if (sale == null)
+      if (sale == null) {
         return const Left(
             DatabaseFailure(message: 'Penjualan tidak ditemukan'));
+      }
       final items = await database.saleDao.getItems(id);
       return Right(await _toEntity(sale, items));
     } catch (e) {

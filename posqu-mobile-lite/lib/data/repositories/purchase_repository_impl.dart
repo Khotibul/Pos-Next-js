@@ -139,10 +139,37 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
   @override
   Future<Either<Failure, void>> deletePurchase(String id) async {
     try {
-      await database.purchaseDao.deletePurchase(id);
+      await database.transaction(() async {
+        final items = await database.purchaseDao.getItems(id);
+        for (final item in items) {
+          final product = await database.productDao.getById(item.productId);
+          if (product != null) {
+            // Balik stok yang tadinya ditambah pembelian ini (jangan minus).
+            await database.productDao.updateStock(
+              item.productId,
+              (product.stock - item.qty.toInt()).clamp(0, 1 << 31).toInt(),
+            );
+          }
+        }
+        await database.purchaseDao.deleteItems(id);
+        await database.purchaseDao.deletePurchase(id);
+      });
+      if (await networkInfo.isConnected &&
+          !MobileApiGate.isDisabled('purchases')) {
+        try {
+          await remoteDataSource.deletePurchase(id);
+        } on DioException catch (e) {
+          if (e.response?.statusCode == 404 ||
+              e.response?.statusCode == 501) {
+            MobileApiGate.disable('purchases');
+          }
+        } catch (_) {
+          // Best-effort: data lokal sudah terhapus.
+        }
+      }
       return const Right(null);
     } catch (e) {
-      return const Left(DatabaseFailure(message: 'Gagal menghapus pembelian'));
+      return Left(DatabaseFailure(message: 'Gagal menghapus pembelian: $e'));
     }
   }
 

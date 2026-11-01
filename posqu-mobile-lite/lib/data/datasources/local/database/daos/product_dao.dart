@@ -98,6 +98,19 @@ class ProductDao extends DatabaseAccessor<AppDatabase> with _$ProductDaoMixin {
         .write(ProductsTableCompanion(stock: Value(quantity)));
   }
 
+  /// Perbarui stok + JSON varian produk yang SUDAH ada.
+  /// Wajib pakai update (bukan insertOnConflictUpdate): kompanion parsial
+  /// gagal divalidasi Drift karena kolom wajib (sku, name) dianggap kosong.
+  Future<void> updateStockAndVariants(
+      String id, int stock, String variantsJson) async {
+    await (update(productsTable)..where((t) => t.id.equals(id))).write(
+      ProductsTableCompanion(
+        stock: Value(stock),
+        variantsJson: Value(variantsJson),
+      ),
+    );
+  }
+
   Future<List<ProductsTableData>> getUnsynced() {
     return (select(productsTable)..where((t) => t.isSynced.equals(false))).get();
   }

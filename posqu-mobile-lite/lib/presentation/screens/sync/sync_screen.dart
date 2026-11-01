@@ -5,7 +5,46 @@ import '../../providers/plan/plan_provider.dart';
 import '../../providers/sync/sync_provider.dart';
 import '../../providers/product/product_provider.dart';
 import '../../providers/sale/sale_provider.dart';
+import '../../../core/network/dio_client.dart';
+import '../../../core/network/network_info.dart';
 import '../../../core/utils/date_formatter.dart';
+
+/// Tes koneksi nyata dari jaringan yang sedang dipakai (WiFi/Seluler):
+/// jenis jaringan + probe server + status paket langganan. Tujuannya supaya
+/// user bisa MEMBUKTIKAN sendiri apakah sinkron bisa jalan di WiFi provider.
+Future<void> _runConnectionTest(WidgetRef ref) async {
+  // Kalau layar tertutup sebelum hasil keluar, ref.read pada elemen yang sudah
+  // dibuang akan melempar — tangkap dan abaikan.
+  try {
+    ref.read(connectionTestProvider.notifier).state = 'Menguji koneksi...';
+    final network = ref.read(networkInfoProvider);
+    final type = await network.connectionType;
+    final link = await network.isConnected;
+    final probe = await ref.read(dioClientProvider).probeServer();
+    final planAsync = ref.read(tenantPlanProvider);
+
+    final String planLine;
+    if (planAsync.isLoading) {
+      planLine = 'masih dimuat...';
+    } else if (planAsync.hasError) {
+      planLine = 'gagal dimuat';
+    } else if (planAsync.valueOrNull == null) {
+      planLine = 'belum termuat';
+    } else {
+      final plan = planAsync.valueOrNull!;
+      planLine = plan.canSync
+          ? '${plan.planName} — sinkron aktif'
+          : '${plan.planName} — sinkron nonaktif';
+    }
+
+    ref.read(connectionTestProvider.notifier).state =
+        'Jaringan: $type  •  Link: ${link ? 'tersambung' : 'putus'}\n'
+        'Server: ${probe.message}  (${probe.millis} ms)\n'
+        'Paket: $planLine';
+  } catch (_) {
+    // Layar sudah ditutup saat hasil keluar — abaikan.
+  }
+}
 
 class SyncScreen extends ConsumerWidget {
   const SyncScreen({super.key});
@@ -15,7 +54,18 @@ class SyncScreen extends ConsumerWidget {
     final syncStatusAsync = ref.watch(syncStatusProvider);
     final syncActions = ref.read(syncActionProvider);
     final canSync = ref.watch(canSyncProvider);
-    final plan = ref.watch(tenantPlanProvider).valueOrNull;
+    final planAsync = ref.watch(tenantPlanProvider);
+    final plan = planAsync.valueOrNull;
+    final syncError = ref.watch(syncErrorProvider);
+    final connectionTest = ref.watch(connectionTestProvider);
+
+    // Paket sudah jelas (Starter/Free) → banner upgrade. Paket BELUM termuat
+    // (fetch gagal saat offline — biang "sync mati walau online") → tombol
+    // tetap aktif supaya bisa dicoba ulang, dan jangan bilang "Free".
+    final planLoaded = plan != null && !planAsync.isLoading && !planAsync.hasError;
+    final showUpgradeBanner = !canSync && planLoaded;
+    final showPlanPendingBanner = !canSync && !planLoaded;
+    final canTapSync = canSync || !planLoaded;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Sinkronisasi')),
@@ -58,7 +108,7 @@ class SyncScreen extends ConsumerWidget {
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                   ),
-                  if (!canSync)
+                  if (showUpgradeBanner)
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(color: Colors.red.shade700, borderRadius: BorderRadius.circular(12)),
@@ -68,8 +118,25 @@ class SyncScreen extends ConsumerWidget {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              plan != null ? 'Paket ${plan.planName} (Free) — sinkronisasi PostgreSQL nonaktif. Upgrade ke Pro/Enterprise di website super-admin untuk aktifkan database & sync.' : 'Paket Free — sinkronisasi nonaktif. Hubungi admin website untuk upgrade.',
+                              'Paket ${plan.planName} (Free) — sinkronisasi PostgreSQL nonaktif. Upgrade ke Pro/Enterprise di website super-admin untuk aktifkan database & sync.',
                               style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (showPlanPendingBanner)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: Colors.amber.shade700, borderRadius: BorderRadius.circular(12)),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.hourglass_top, color: Colors.white, size: 18),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Status paket belum terbit dari server. Sinkronisasi dicoba ulang otomatis — tekan tombol di bawah untuk mencoba sekarang.',
+                              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
                             ),
                           ),
                         ],
@@ -156,16 +223,19 @@ class SyncScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 22),
                   FilledButton.icon(
-                    onPressed: !canSync
+                    onPressed: !canTapSync
                         ? null
                         : () async {
                             final success = await syncActions.syncNow();
                             if (context.mounted) {
+                              final error = ref.read(syncErrorProvider);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(success
-                                      ? 'Sinkronisasi selesai'
-                                      : 'Sinkronisasi gagal — periksa koneksi'),
+                                      ? (error != null
+                                          ? 'Sinkronisasi selesai, tapi ada data gagal terkirim'
+                                          : 'Sinkronisasi selesai')
+                                      : (error ?? 'Sinkronisasi gagal — periksa koneksi')),
                                 ),
                               );
                               ref.invalidate(syncStatusProvider);
@@ -174,8 +244,67 @@ class SyncScreen extends ConsumerWidget {
                             }
                           },
                     icon: const Icon(Icons.sync),
-                    label: Text(canSync ? 'Sinkronisasi Sekarang' : 'Upgrade untuk Sinkronisasi'),
+                    label: Text(canTapSync
+                        ? 'Sinkronisasi Sekarang'
+                        : 'Upgrade untuk Sinkronisasi'),
                   ),
+                  // Penyebab sinkron tidak jalan/gagal (terakhir) — supaya tidak
+                  // lagi "periksa koneksi" tanpa tahu apa yang salah.
+                  if (syncError != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.red.shade200),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.error_outline,
+                              color: Colors.red.shade700, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              syncError,
+                              style: TextStyle(
+                                color: Colors.red.shade800,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () => _runConnectionTest(ref),
+                    icon: const Icon(Icons.wifi_tethering),
+                    label: const Text('Tes Koneksi ke Server'),
+                  ),
+                  if (connectionTest != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest
+                            .withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        connectionTest,
+                        style: const TextStyle(
+                            fontSize: 12, fontFamily: 'monospace', height: 1.5),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

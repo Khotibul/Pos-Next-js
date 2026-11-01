@@ -34,4 +34,16 @@ class PurchaseRemoteDataSource {
       rethrow;
     }
   }
+
+  Future<void> deletePurchase(String id) async {
+    if (MobileApiGate.isDisabled('purchases')) return;
+    try {
+      await _dio.delete('${ApiConstants.purchases}/$id');
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404 || e.response?.statusCode == 501) {
+        MobileApiGate.disable('purchases');
+      }
+      rethrow;
+    }
+  }
 }
