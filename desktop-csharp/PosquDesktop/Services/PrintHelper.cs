@@ -80,7 +80,7 @@ public static class PrintHelper
 
     public static FlowDocument BuildTestDocument(AppSettings settings, string storeName, string? printerName)
     {
-        var metrics = ReceiptPaper.Resolve(settings.NormalizedPaperSize);
+        var metrics = ReceiptPaper.Resolve(settings.NormalizedPaperSize, settings.ReceiptFontScale);
         var title = string.IsNullOrWhiteSpace(settings.ReceiptHeaderTitle)
             ? storeName
             : settings.ReceiptHeaderTitle.Trim();
@@ -97,13 +97,14 @@ public static class PrintHelper
         var labelWidth = LabelWidth(
             ("Halaman uji", metrics.FontBody), ("Dicetak", metrics.FontBody),
             ("Printer", metrics.FontBody), ("Ukuran kertas", metrics.FontBody),
-            ("Lebar konten", metrics.FontBody));
+            ("Ukuran font", metrics.FontBody), ("Lebar konten", metrics.FontBody));
 
         var info = CreateTable(metrics.ContentWidth, labelWidth);
         AddRow(info, metrics.FontBody, "Halaman uji", "Cetak tes", false, Brushes.Black);
         AddRow(info, metrics.FontBody, "Dicetak", DateTime.Now.ToString("dd/MM/yyyy HH:mm"), false, Brushes.Black);
         AddRow(info, metrics.FontBody, "Printer", string.IsNullOrWhiteSpace(printerName) ? "(printer default)" : printerName.Trim(), false, Brushes.Black);
         AddRow(info, metrics.FontBody, "Ukuran kertas", PaperLabel(settings.NormalizedPaperSize), false, Brushes.Black);
+        AddRow(info, metrics.FontBody, "Ukuran font", settings.ReceiptFontScale.ToString("0%"), false, Brushes.Black);
         AddRow(info, metrics.FontBody, "Lebar konten", $"{metrics.ContentWidth:0} DIP", false, Brushes.Black);
         document.Blocks.Add(info);
 
@@ -162,9 +163,56 @@ public static class PrintHelper
         }
     }
 
-    private static FlowDocument BuildDocument(Sale sale, string storeName, AppSettings settings)
+    /// <summary>Struk contoh untuk pratinjau pengaturan — bukan transaksi nyata.</summary>
+    public static Sale CreateSampleSale()
     {
-        var metrics = ReceiptPaper.Resolve(settings.NormalizedPaperSize);
+        var now = DateTime.Now;
+        var sale = new Sale
+        {
+            Id = "preview",
+            InvoiceNo = "INV-CONTOH-001",
+            CustomerName = "Budi Kusuma",
+            Status = "PAID",
+            PaymentMethod = "cash",
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        sale.Items.Add(new SaleItem
+        {
+            Id = "1", Name = "Nasi Goreng Spesial", Sku = "NSG-001",
+            Price = 25000, Qty = 2, LineTotal = 50000
+        });
+        sale.Items.Add(new SaleItem
+        {
+            Id = "2", Name = "Es Teh Manis", Sku = "EST-002",
+            Price = 8000, Qty = 3, LineTotal = 24000
+        });
+
+        sale.Subtotal = 74000;
+        sale.Discount = 4000;
+        sale.Tax = 7700;
+        sale.Total = 77700;
+        sale.PaidAmount = 80000;
+        sale.ChangeAmount = 2300;
+        return sale;
+    }
+
+    /// <summary>
+    /// FlowDocument struk persis seperti hasil cetak (memakai pengaturan yang
+    /// diberikan, termasuk ukuran font) — dipakai pratinjau di Pengaturan.
+    /// Tanpa FitPageHeight: mengukur dokumen via viewer temporer lalu
+    /// dirender ulang di FlowDocumentScrollViewer memicu crash PTS WPF
+    /// (FailFast di TableParaClient). Cetak tetap memakai FitPageHeight
+    /// lewat jalur paginator yang berbeda.
+    /// </summary>
+    public static FlowDocument BuildReceiptDocument(Sale sale, string storeName, AppSettings settings) =>
+        BuildDocument(sale, storeName, settings, fitPage: false);
+
+    private static FlowDocument BuildDocument(Sale sale, string storeName, AppSettings settings,
+        bool fitPage = true)
+    {
+        var metrics = ReceiptPaper.Resolve(settings.NormalizedPaperSize, settings.ReceiptFontScale);
         var document = CreateDocument(metrics);
 
         var title = string.IsNullOrWhiteSpace(settings.ReceiptHeaderTitle)
@@ -279,7 +327,7 @@ public static class PrintHelper
             document.Blocks.Add(Centered("Barang yang sudah dibeli tidak dapat ditukar",
                 metrics.FontSmall, FontWeights.Normal, Brushes.DimGray, 0, 0));
 
-        FitPageHeight(document);
+        if (fitPage) FitPageHeight(document);
         return document;
     }
 

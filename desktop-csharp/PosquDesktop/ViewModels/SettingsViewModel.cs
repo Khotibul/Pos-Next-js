@@ -15,6 +15,19 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] private bool rememberPassword;
 
     [ObservableProperty] private string paperSize = ReceiptPaper.Size80mm;
+    [ObservableProperty] private int receiptFontScaleIndex = 2;
+
+    /// Pilihan ukuran font struk (dipakai ComboBox via SelectedIndex).
+    /// 100% = sesuai ukuran bawaan kertas; pengguna menyesuaikan agar teks
+    /// muat di lebar karakter printer thermal masing-masing.
+    private static readonly double[] FontScales = { 0.8, 0.9, 1.0, 1.1, 1.25, 1.4 };
+
+    public double ReceiptFontScale =>
+        FontScales[Math.Clamp(ReceiptFontScaleIndex, 0, FontScales.Length - 1)];
+
+    partial void OnReceiptFontScaleIndexChanged(int value) =>
+        OnPropertyChanged(nameof(ReceiptFontScale));
+
     [ObservableProperty] private string receiptHeaderTitle = "";
     [ObservableProperty] private string receiptHeaderSubtitle = "";
     [ObservableProperty] private string receiptFooterNote = "Terima kasih telah berbelanja";
@@ -58,6 +71,7 @@ public partial class SettingsViewModel : ViewModelBase
         AutoPrintAfterPayment = settings.AutoPrintAfterPayment;
         RememberPassword = settings.RememberPassword;
         PaperSize = settings.NormalizedPaperSize;
+        ReceiptFontScaleIndex = NearestFontScaleIndex(settings.ReceiptFontScale);
         ReceiptHeaderTitle = settings.ReceiptHeaderTitle;
         ReceiptHeaderSubtitle = settings.ReceiptHeaderSubtitle;
         ReceiptFooterNote = settings.ReceiptFooterNote;
@@ -143,6 +157,7 @@ public partial class SettingsViewModel : ViewModelBase
         _services.Store.Settings.PaperSize = PaperSize == ReceiptPaper.Size58mm
             ? ReceiptPaper.Size58mm
             : ReceiptPaper.Size80mm;
+        _services.Store.Settings.ReceiptFontScale = ReceiptFontScale;
         _services.Store.Settings.ReceiptHeaderTitle = ReceiptHeaderTitle.Trim();
         _services.Store.Settings.ReceiptHeaderSubtitle = ReceiptHeaderSubtitle.Trim();
         _services.Store.Settings.ReceiptFooterNote = ReceiptFooterNote.Trim();
@@ -167,6 +182,70 @@ public partial class SettingsViewModel : ViewModelBase
         else
         {
             StatusMessage = "Pengaturan berhasil disimpan.";
+        }
+    }
+
+    private static int NearestFontScaleIndex(double scale)
+    {
+        var nearest = 0;
+        var best = double.MaxValue;
+        for (var i = 0; i < FontScales.Length; i++)
+        {
+            var diff = Math.Abs(FontScales[i] - scale);
+            if (diff < best)
+            {
+                best = diff;
+                nearest = i;
+            }
+        }
+        return nearest;
+    }
+
+    /// <summary>
+    /// Snapshot pengaturan dari nilai UI yang sedang diedit (belum tentu sudah
+    /// disimpan) agar pratinjau dan tes cetak memakai ukuran font terbaru.
+    /// </summary>
+    private AppSettings BuildLiveSettings()
+    {
+        var current = _services.Store.Settings;
+        return new AppSettings
+        {
+            ApiBaseUrl = current.ApiBaseUrl,
+            PrinterName = string.IsNullOrWhiteSpace(PrinterName) ? null : PrinterName.Trim(),
+            AutoPrintAfterPayment = AutoPrintAfterPayment,
+            PaperSize = PaperSize == ReceiptPaper.Size58mm
+                ? ReceiptPaper.Size58mm
+                : ReceiptPaper.Size80mm,
+            ReceiptFontScale = ReceiptFontScale,
+            ReceiptHeaderTitle = ReceiptHeaderTitle.Trim(),
+            ReceiptHeaderSubtitle = ReceiptHeaderSubtitle.Trim(),
+            ReceiptFooterNote = ReceiptFooterNote.Trim(),
+            ShowSku = ShowSku,
+            ShowDiscount = ShowDiscount,
+            ShowTax = ShowTax,
+            ShowPolicyLine = ShowPolicyLine
+        };
+    }
+
+    [RelayCommand]
+    private void PreviewReceipt()
+    {
+        try
+        {
+            var settings = BuildLiveSettings();
+            var sale = PrintHelper.CreateSampleSale();
+            var document = PrintHelper.BuildReceiptDocument(sale, TenantName, settings);
+            StatusMessage = "Pratinjau memakai pengaturan yang sedang diedit (belum perlu disimpan).";
+
+            var window = new Views.Dialogs.ReceiptPreviewWindow(document, sale, TenantName, settings)
+            {
+                Owner = System.Windows.Application.Current?.MainWindow
+            };
+            window.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = "Gagal membuka pratinjau struk: " + ex.Message;
         }
     }
 
@@ -201,7 +280,7 @@ public partial class SettingsViewModel : ViewModelBase
         if (dialog.ShowDialog() != true) return;
 
         var document = PrintHelper.BuildTestDocument(
-            _services.Store.Settings, TenantName, PrinterName);
+            BuildLiveSettings(), TenantName, PrinterName);
         dialog.PrintDocument(
             ((System.Windows.Documents.IDocumentPaginatorSource)document).DocumentPaginator,
             "POSQU Test Print");

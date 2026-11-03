@@ -1,0 +1,46 @@
+<Window x:Class="PosquDesktop.Views.Dialogs.ReceiptPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pratinjau Struk" Width="480" Height="740" MinWidth="360" MinHeight="480"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource AppBackgroundBrush}">
+    <Grid Margin="18,14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Text="Hasil cetak sesungguhnya dengan pengaturan yang sedang diedit — ukuran font dan kertas langsung terlihat."
+                   Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Auto">
+            <Border Background="White" CornerRadius="10" Padding="16"
+                    HorizontalAlignment="Center">
+                <FlowDocumentScrollViewer x:Name="DocViewer"
+                                          Background="Transparent"
+                                          BorderThickness="0"
+                                          IsToolBarVisible="False"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Disabled" />
+            </Border>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border x:Name="StatusBanner" Visibility="Collapsed" CornerRadius="8" Padding="10,8"
+                    Background="#FFF8E7" BorderBrush="#FFE0A0" BorderThickness="1" Margin="0,0,12,0">
+                <TextBlock x:Name="StatusLabel" TextWrapping="Wrap" FontSize="11" />
+            </Border>
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Style="{StaticResource SecondaryButton}" Content="Tutup" Click="Close_Click" />
+                <Button Style="{StaticResource PrimaryButton}" Content="Cetak..." Margin="8,0,0,0"
+                        Click="Print_Click" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

@@ -153,9 +153,31 @@
                             <ComboBoxItem Content="58 mm (thermal kecil)" Tag="58mm" />
                         </ComboBox>
 
-                        <Button x:Name="TestPrinterButton" Style="{StaticResource SecondaryButton}" Content="Tes Printer"
-                                Margin="0,20,0,0" HorizontalAlignment="Left"
-                                Command="{Binding TestPrinterCommand}" />
+                        <TextBlock Text="Ukuran font struk" Style="{StaticResource SectionTitle}" FontSize="13"
+                                   Margin="0,20,0,3" />
+                        <TextBlock Text="Sesuaikan agar teks muat di lebar printer: terlalu besar membuat baris terpotong, terlalu kecil sulit dibaca. Pratinjau memakai nilai yang sedang diedit."
+                                   Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <ComboBox x:Name="ReceiptFontScaleCombo" Style="{StaticResource InputCombo}" Width="220"
+                                  HorizontalAlignment="Left"
+                                  SelectedIndex="{Binding ReceiptFontScaleIndex, UpdateSourceTrigger=PropertyChanged}"
+                                  ToolTip="Skala semua teks struk terhadap ukuran bawaan kertas.">
+                            <ComboBoxItem Content="80% (kecil)" />
+                            <ComboBoxItem Content="90%" />
+                            <ComboBoxItem Content="100% (normal)" />
+                            <ComboBoxItem Content="110%" />
+                            <ComboBoxItem Content="125% (besar)" />
+                            <ComboBoxItem Content="140% (sangat besar)" />
+                        </ComboBox>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                            <Button x:Name="TestPrinterButton" Style="{StaticResource SecondaryButton}"
+                                    Content="Tes Printer"
+                                    Command="{Binding TestPrinterCommand}" />
+                            <Button x:Name="PreviewReceiptButton" Style="{StaticResource SecondaryButton}"
+                                    Content="Pratinjau Struk" Margin="8,0,0,0"
+                                    Command="{Binding PreviewReceiptCommand}"
+                                    ToolTip="Lihat hasil cetak struk dengan pengaturan yang sedang diedit." />
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2">

@@ -18,6 +18,7 @@ public sealed class AppSettings
     public bool AutoPrintAfterPayment { get; set; }
 
     public string PaperSize { get; set; } = ReceiptPaper.Size80mm;
+    public double ReceiptFontScale { get; set; } = 1.0;
     public string ReceiptHeaderTitle { get; set; } = "";
     public string ReceiptHeaderSubtitle { get; set; } = "";
     public string ReceiptFooterNote { get; set; } = "Terima kasih telah berbelanja";
@@ -53,11 +54,32 @@ public static class ReceiptPaper
 
     public const double PagePadding = 4;
 
-    public static Metrics Resolve(string? paperSize) => paperSize == Size58mm
-        ? new Metrics(PageWidth: 219, ContentWidth: 211, ColumnName: 115, ColumnAmount: 96,
-            DashCount: 34, FontTitle: 11, FontBody: 7.5, FontSmall: 6.5, FontTotal: 9.5)
-        : new Metrics(PageWidth: 302, ContentWidth: 294, ColumnName: 178, ColumnAmount: 116,
-            DashCount: 42, FontTitle: 13, FontBody: 8.5, FontSmall: 7, FontTotal: 10.5);
+    /// <summary>
+    /// Skala font struk (1,0 = sesuai ukuran bawaan kertas). Dipakai pengguna
+    /// untuk menyesuaikan lebar karakter printer thermal yang berbeda-beda:
+    /// font terlalu besar membuat baris terpotong, terlalu kecil sulit dibaca.
+    /// Garis pisah (DashCount) ikut mengecil agar panjangnya tetap satu baris.
+    /// </summary>
+    public static Metrics Resolve(string? paperSize, double fontScale = 1.0)
+    {
+        var metrics = paperSize == Size58mm
+            ? new Metrics(PageWidth: 219, ContentWidth: 211, ColumnName: 115, ColumnAmount: 96,
+                DashCount: 34, FontTitle: 11, FontBody: 7.5, FontSmall: 6.5, FontTotal: 9.5)
+            : new Metrics(PageWidth: 302, ContentWidth: 294, ColumnName: 178, ColumnAmount: 116,
+                DashCount: 42, FontTitle: 13, FontBody: 8.5, FontSmall: 7, FontTotal: 10.5);
+
+        var scale = Math.Clamp(fontScale, 0.5, 2.0);
+        if (Math.Abs(scale - 1.0) < 0.001) return metrics;
+
+        return metrics with
+        {
+            FontTitle = Math.Round(metrics.FontTitle * scale, 1),
+            FontBody = Math.Round(metrics.FontBody * scale, 1),
+            FontSmall = Math.Round(metrics.FontSmall * scale, 1),
+            FontTotal = Math.Round(metrics.FontTotal * scale, 1),
+            DashCount = Math.Max(10, (int)Math.Round(metrics.DashCount / scale))
+        };
+    }
 }
 
 public sealed class SessionStore
