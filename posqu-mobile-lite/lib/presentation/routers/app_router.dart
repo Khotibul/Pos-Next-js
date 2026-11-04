@@ -7,6 +7,8 @@ import '../providers/auth/auth_provider.dart';
 import '../providers/auth/auth_state.dart';
 import '../screens/splash_screen.dart';
 import '../screens/login_screen.dart';
+import '../screens/register_screen.dart';
+import '../screens/register_verify_screen.dart';
 import '../screens/main_shell.dart';
 import '../screens/more/more_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
@@ -45,8 +47,10 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: refresh,
     redirect: (context, state) {
       final authState = ref.read(authStateProvider);
-      final isAuthRoute = state.matchedLocation == '/login';
-      final isSplash = state.matchedLocation == '/splash';
+      final location = state.matchedLocation;
+      final isAuthRoute =
+          location == '/login' || location == '/register' || location.startsWith('/register/');
+      final isSplash = location == '/splash';
 
       if (isSplash) {
         return authState.map(
@@ -89,6 +93,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const RegisterScreen(),
+        routes: [
+          GoRoute(
+            path: 'verify',
+            builder: (context, state) => RegisterVerifyScreen(
+              email: state.uri.queryParameters['email'] ?? '',
+              emailSent: state.uri.queryParameters['sent'] != '0',
+            ),
+          ),
+        ],
       ),
       ShellRoute(
         builder: (context, state, child) => MainShell(child: child),

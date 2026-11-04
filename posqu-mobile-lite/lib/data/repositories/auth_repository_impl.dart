@@ -11,6 +11,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/errors/exceptions.dart';
 import '../../core/errors/failures.dart';
 import '../../core/network/network_info.dart';
+import '../../domain/entities/register_result.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/local/database/app_database.dart';
@@ -177,6 +178,96 @@ class AuthRepositoryImpl implements AuthRepository {
         updatedAt: Value(DateTime.now()),
       ));
     } catch (_) {}
+  }
+
+  @override
+  Future<Either<Failure, RegisterResult>> register({
+    required String ownerName,
+    required String tenantName,
+    required String email,
+    String? phone,
+    required String password,
+  }) async {
+    try {
+      final normalizedEmail = email.trim().toLowerCase();
+      if (normalizedEmail.isEmpty || password.isEmpty) {
+        return const Left(ServerFailure(message: 'Email dan password wajib diisi.'));
+      }
+      final online = await networkInfo.hasInternetAccess
+          .timeout(const Duration(seconds: 4), onTimeout: () => false);
+      if (!online) {
+        return const Left(ServerFailure(
+          message: 'Pendaftaran memerlukan koneksi internet. Periksa jaringan Anda.',
+          statusCode: 0,
+        ));
+      }
+
+      final result = await remoteDataSource.register(
+        ownerName: ownerName.trim(),
+        tenantName: tenantName.trim(),
+        email: normalizedEmail,
+        phone: phone?.trim(),
+        password: password,
+      );
+      return Right(RegisterResult(
+        tenantId: result.tenantId,
+        verificationEmailSent: result.verificationEmailSent,
+      ));
+    } on ServerException catch (e) {
+      return Left(ServerFailure(message: e.message, statusCode: e.statusCode));
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final message = (data is Map && data['message'] is String)
+          ? data['message'] as String
+          : 'Pendaftaran gagal. Periksa koneksi internet.';
+      return Left(ServerFailure(message: message, statusCode: e.response?.statusCode));
+    } catch (e) {
+      return Left(ServerFailure(message: 'Pendaftaran gagal: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, void>> resendVerification(String email) async {
+    try {
+      final normalizedEmail = email.trim().toLowerCase();
+      if (normalizedEmail.isEmpty) {
+        return const Left(ServerFailure(message: 'Email wajib diisi.'));
+      }
+      await remoteDataSource.resendVerification(normalizedEmail);
+      return const Right(null);
+    } on ServerException catch (e) {
+      return Left(ServerFailure(message: e.message, statusCode: e.statusCode));
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final message = (data is Map && data['message'] is String)
+          ? data['message'] as String
+          : 'Gagal mengirim email. Periksa koneksi internet.';
+      return Left(ServerFailure(message: message, statusCode: e.response?.statusCode));
+    } catch (e) {
+      return Left(ServerFailure(message: 'Gagal mengirim email: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, bool>> isEmailVerified(String email) async {
+    try {
+      final normalizedEmail = email.trim().toLowerCase();
+      if (normalizedEmail.isEmpty) {
+        return const Left(ServerFailure(message: 'Email wajib diisi.'));
+      }
+      final verified = await remoteDataSource.isEmailVerified(normalizedEmail);
+      return Right(verified);
+    } on ServerException catch (e) {
+      return Left(ServerFailure(message: e.message, statusCode: e.statusCode));
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final message = (data is Map && data['message'] is String)
+          ? data['message'] as String
+          : 'Gagal memeriksa status verifikasi. Periksa koneksi internet.';
+      return Left(ServerFailure(message: message, statusCode: e.response?.statusCode));
+    } catch (e) {
+      return Left(ServerFailure(message: 'Gagal memeriksa status verifikasi: $e'));
+    }
   }
 
   @override

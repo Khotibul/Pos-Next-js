@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_text_field.dart';
@@ -73,8 +74,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       next.whenOrNull(
         error: (message) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(message)),
+          // Server menolak login (403) karena email belum diverifikasi —
+          // tawarkan jalan pintas ke layar verifikasi.
+          final needsVerify = message.toLowerCase().contains('belum diverifikasi');
+          final messenger = ScaffoldMessenger.of(context);
+          messenger.clearSnackBars();
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(message),
+              action: needsVerify
+                  ? SnackBarAction(
+                      label: 'Verifikasi',
+                      onPressed: () {
+                        final email = _emailController.text.trim();
+                        context.push(
+                          '/register/verify?email=${Uri.encodeComponent(email)}',
+                        );
+                      },
+                    )
+                  : null,
+            ),
           );
         },
       );
@@ -203,6 +222,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
           ),
           const SizedBox(height: 32),
+          if (_verifiedBanner(context)) ...[
+            _buildInfoBanner(
+              context,
+              message: 'Email berhasil diverifikasi! Silakan masuk.',
+              icon: Icons.verified_outlined,
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (_registeredBanner(context)) ...[
+            _buildInfoBanner(
+              context,
+              message: 'Pendaftaran berhasil! Cek email Anda untuk link verifikasi.',
+              icon: Icons.mark_email_read_outlined,
+            ),
+            const SizedBox(height: 16),
+          ],
           authState.maybeWhen(
             error: (message) => Container(
               width: double.infinity,
@@ -300,8 +335,52 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             onPressed: _handleLogin,
           ),
+          const SizedBox(height: 12),
+          AppButton(
+            label: 'Belum punya akun? Daftar',
+            type: ButtonType.secondary,
+            onPressed: () => context.push('/register'),
+          ),
           const SizedBox(height: 24),
           _buildSocialSignInButtons(),
+        ],
+      ),
+    );
+  }
+
+  bool _verifiedBanner(BuildContext context) =>
+      GoRouterState.of(context).uri.queryParameters['verified'] == '1';
+
+  bool _registeredBanner(BuildContext context) =>
+      GoRouterState.of(context).uri.queryParameters['registered'] == '1';
+
+  Widget _buildInfoBanner(
+    BuildContext context, {
+    required String message,
+    required IconData icon,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: colorScheme.onSecondaryContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 13,
+                color: colorScheme.onSecondaryContainer,
+              ),
+            ),
+          ),
         ],
       ),
     );

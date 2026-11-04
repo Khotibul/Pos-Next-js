@@ -45,6 +45,7 @@ export async function POST(req: Request) {
         image: true,
         passwordHash: true,
         isActive: true,
+        emailVerified: true,
         isSuperAdmin: true,
       },
     });
@@ -59,6 +60,18 @@ export async function POST(req: Request) {
     if (!user.isActive) {
       return NextResponse.json(
         { ok: false, code: "USER_INACTIVE", message: errorMap.USER_INACTIVE },
+        { status: 403 },
+      );
+    }
+
+    // Konsisten dengan web login (src/lib/auth.ts): akun wajib terverifikasi.
+    if (!user.emailVerified) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "EMAIL_NOT_VERIFIED",
+          message: "Email belum diverifikasi. Silakan cek inbox dan klik link verifikasi.",
+        },
         { status: 403 },
       );
     }

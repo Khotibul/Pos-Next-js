@@ -13,6 +13,16 @@ class LoginResponse {
   const LoginResponse({required this.user, required this.token});
 }
 
+class RegisterResponse {
+  final String tenantId;
+  final bool verificationEmailSent;
+
+  const RegisterResponse({
+    required this.tenantId,
+    required this.verificationEmailSent,
+  });
+}
+
 final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>((ref) {
   final dio = ref.read(dioClientProvider).dio;
   return AuthRemoteDataSource(dio);
@@ -56,6 +66,106 @@ class AuthRemoteDataSource {
       user: UserModel.fromJson(userJson),
       token: data['token'] as String,
     );
+  }
+
+  Future<RegisterResponse> register({
+    required String ownerName,
+    required String tenantName,
+    required String email,
+    String? phone,
+    required String password,
+  }) async {
+    final response = await _dio.post(
+      ApiConstants.registerTenant,
+      data: {
+        'ownerName': ownerName,
+        'tenantName': tenantName,
+        'email': email,
+        if (phone != null && phone.isNotEmpty) 'phone': phone,
+        'password': password,
+      },
+      options: Options(
+        sendTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 15),
+        validateStatus: (s) => s != null && s < 500,
+      ),
+    );
+    final status = response.statusCode;
+    final data = response.data;
+
+    if (status != 201 || data is! Map || data['tenantId'] is! String) {
+      String message;
+      if (data is Map && data['message'] is String && (data['message'] as String).trim().isNotEmpty) {
+        message = data['message'] as String;
+      } else if (status == null) {
+        message = 'Tidak dapat terhubung ke server. Periksa koneksi internet.';
+      } else {
+        message = 'Pendaftaran gagal (HTTP $status). Silakan coba lagi.';
+      }
+      throw ServerException(message: message, statusCode: status, data: data);
+    }
+
+    return RegisterResponse(
+      tenantId: data['tenantId'] as String,
+      verificationEmailSent: data['verificationEmailSent'] == true,
+    );
+  }
+
+  Future<void> resendVerification(String email) async {
+    final response = await _dio.post(
+      ApiConstants.resendVerification,
+      data: {'email': email},
+      options: Options(
+        sendTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 10),
+        validateStatus: (s) => s != null && s < 500,
+      ),
+    );
+    final status = response.statusCode;
+    final data = response.data;
+
+    if (status == null || status >= 400 || data is! Map || data['ok'] != true) {
+      String message;
+      if (data is Map && data['message'] is String && (data['message'] as String).trim().isNotEmpty) {
+        message = data['message'] as String;
+      } else if (status == null) {
+        message = 'Tidak dapat terhubung ke server. Periksa koneksi internet.';
+      } else {
+        message = 'Gagal mengirim ulang email (HTTP $status). Silakan coba lagi.';
+      }
+      throw ServerException(message: message, statusCode: status, data: data);
+    }
+  }
+
+  Future<bool> isEmailVerified(String email) async {
+    final response = await _dio.post(
+      ApiConstants.verifyEmailStatus,
+      data: {'email': email},
+      options: Options(
+        sendTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 10),
+        validateStatus: (s) => s != null && s < 500,
+      ),
+    );
+    final status = response.statusCode;
+    final data = response.data;
+
+    if (status == null || status >= 400 || data is! Map) {
+      String message;
+      if (data is Map && data['message'] is String && (data['message'] as String).trim().isNotEmpty) {
+        message = data['message'] as String;
+      } else if (status == null) {
+        message = 'Tidak dapat terhubung ke server. Periksa koneksi internet.';
+      } else {
+        message = 'Gagal memeriksa status verifikasi (HTTP $status).';
+      }
+      throw ServerException(message: message, statusCode: status, data: data);
+    }
+
+    // apiOk membungkus payload: { ok: true, data: { verified: bool } }
+    final payload = data['data'];
+    if (payload is Map) return payload['verified'] == true;
+    return data['verified'] == true;
   }
 
   Future<void> logout() async {

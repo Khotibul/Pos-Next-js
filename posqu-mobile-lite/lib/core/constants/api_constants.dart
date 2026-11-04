@@ -12,6 +12,9 @@ class ApiConstants {
   static const String login = '/auth/login';
   static const String mobileLogin = '/mobile/auth/login';
   static const String mobileGoogleLogin = '/mobile/auth/google';
+  static const String registerTenant = '/auth/register-tenant';
+  static const String resendVerification = '/auth/resend-verification';
+  static const String verifyEmailStatus = '/auth/verify-email/status';
   static const String logout = '/auth/logout';
   static const String refreshToken = '/auth/refresh';
   static const String products = '/mobile/products';
