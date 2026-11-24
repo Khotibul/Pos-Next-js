@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -55,7 +56,9 @@ class DashboardScreen extends ConsumerWidget {
         icon: const Icon(Icons.point_of_sale),
         label: const Text('Kasir'),
       ),
-      body: LayoutBuilder(
+      body: dashboardAsync.isLoading && data == null
+          ? const _DashboardSkeleton()
+          : LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 900;
 
@@ -424,7 +427,10 @@ class DashboardScreen extends ConsumerWidget {
           itemBuilder: (context, i) {
             final (icon, label, color, route) = menus[i];
             return InkWell(
-              onTap: () => context.push(route),
+              onTap: () {
+                HapticFeedback.lightImpact();
+                context.push(route);
+              },
               borderRadius: BorderRadius.circular(18),
               child: Container(
                 decoration: BoxDecoration(
@@ -494,5 +500,54 @@ class DashboardScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+
+class _DashboardSkeleton extends StatelessWidget {
+  const _DashboardSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Colors.grey.shade200;
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(width: 46, height: 46, decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(14))),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(height: 12, width: 120, decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(6))),
+                const SizedBox(height: 6),
+                Container(height: 16, width: 180, decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(6))),
+              ])),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(height: 140, decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(24))),
+          const SizedBox(height: 12),
+          Row(children: [
+            for (int i = 0; i < 3; i++) ...[
+              Expanded(child: Container(height: 72, margin: const EdgeInsets.symmetric(horizontal: 2), decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(18)))),
+            ],
+          ]),
+          const SizedBox(height: 20),
+          Container(height: 16, width: 120, decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(6))),
+          const SizedBox(height: 10),
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 4,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 0.95,
+            children: List.generate(6, (_) => Container(decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(18)))),
+          ),
+        ],
+      ),
+    ).animate(onPlay: (c) => c.repeat()).shimmer(duration: 1200.ms, color: Colors.white);
   }
 }

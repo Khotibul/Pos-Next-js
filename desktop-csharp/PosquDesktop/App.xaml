@@ -20,9 +20,9 @@
             <SolidColorBrush x:Key="SidebarHoverBrush" Color="#1E293B" />
             <SolidColorBrush x:Key="SidebarTextBrush" Color="#CBD5E1" />
             <SolidColorBrush x:Key="SidebarMutedBrush" Color="#64748B" />
-            <SolidColorBrush x:Key="PrimaryBrush" Color="#2563EB" />
-            <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#1D4ED8" />
-            <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#1E40AF" />
+            <SolidColorBrush x:Key="PrimaryBrush" Color="#4F46E5" />
+            <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#4338CA" />
+            <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#3730A3" />
             <SolidColorBrush x:Key="PrimarySoftBrush" Color="#EFF6FF" />
             <SolidColorBrush x:Key="SuccessBrush" Color="#16A34A" />
             <SolidColorBrush x:Key="SuccessSoftBrush" Color="#DCFCE7" />
@@ -49,15 +49,15 @@
                 <GradientStop Color="#1E1B4B" Offset="1" />
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="PrimaryGradientBrush" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#2563EB" Offset="0" />
+                <GradientStop Color="#4F46E5" Offset="0" />
                 <GradientStop Color="#4F46E5" Offset="1" />
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="NavSelectedBrush" StartPoint="0,0" EndPoint="1,0">
-                <GradientStop Color="#2563EB" Offset="0" />
+                <GradientStop Color="#4F46E5" Offset="0" />
                 <GradientStop Color="#4338CA" Offset="1" />
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="HeroGradientBrush" StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#1D4ED8" Offset="0" />
+                <GradientStop Color="#4338CA" Offset="0" />
                 <GradientStop Color="#4338CA" Offset="0.55" />
                 <GradientStop Color="#6D28D9" Offset="1" />
             </LinearGradientBrush>
@@ -237,7 +237,7 @@
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
                 <Setter Property="CaretBrush" Value="#000000" />
-                <Setter Property="SelectionBrush" Value="#2563EB" />
+                <Setter Property="SelectionBrush" Value="#4F46E5" />
                 <Setter Property="SelectionOpacity" Value="0.4" />
                 <Setter Property="Template">
                     <Setter.Value>
@@ -279,7 +279,7 @@
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
                 <Setter Property="CaretBrush" Value="#000000" />
-                <Setter Property="SelectionBrush" Value="#2563EB" />
+                <Setter Property="SelectionBrush" Value="#4F46E5" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="PasswordBox">

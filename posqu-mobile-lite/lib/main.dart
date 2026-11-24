@@ -75,9 +75,7 @@ class POSQUApp extends ConsumerWidget {
     final themeModeStr = ref.watch(themeModeProvider);
     final themeMode = themeModeStr == 'dark' ? ThemeMode.dark : ThemeMode.light;
     // Aktifkan scheduler sinkronisasi otomatis (periodik + saat online)
-    ref.watch(syncSchedulerProvider);
-
-    return SessionWatcher(
+    ref.watch(syncSchedulerProvider);      return SessionWatcher(
       child: MaterialApp.router(
         title: AppConstants.appName,
         debugShowCheckedModeBanner: false,
@@ -85,6 +83,16 @@ class POSQUApp extends ConsumerWidget {
         darkTheme: AppTheme.darkTheme,
         themeMode: themeMode,
         routerConfig: router,
+        builder: (context, child) {
+          // Jaga layout tetap stabil di HP: batasi skala teks agar tidak
+          // membesar berlebihan pada pengaturan aksesibilitas.
+          final mediaQuery = MediaQuery.of(context);
+          final clampedScale = mediaQuery.textScaleFactor.clamp(0.85, 1.15);
+          return MediaQuery(
+            data: mediaQuery.copyWith(textScaleFactor: clampedScale),
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
       ),
     );
   }

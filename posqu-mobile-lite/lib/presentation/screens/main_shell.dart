@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -59,6 +60,7 @@ class MainShell extends ConsumerWidget {
   void _navigate(BuildContext context, String location, int index, List<({String route, IconData icon, IconData selectedIcon, String label})> destinations) {
     final target = destinations[index].route;
     if (location != target) {
+      HapticFeedback.selectionClick();
       context.go(target);
     }
   }

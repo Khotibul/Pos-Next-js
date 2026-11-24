@@ -230,8 +230,18 @@ MinWidth="1120" MinHeight="720"
                 </Border>
             </StackPanel>
 
-            <ContentControl Grid.Row="2" Content="{Binding CurrentPage}" Margin="0,16,0,0"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            <Grid Grid.Row="2" Margin="0,16,0,0">
+                <ContentControl Content="{Binding CurrentPage}"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+                <Border Background="#CCFFFFFF" CornerRadius="14"
+                        Visibility="{Binding CurrentPage.IsBusy, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <ProgressBar IsIndeterminate="True" Width="220" Height="4" Margin="0,0,0,10" />
+                        <TextBlock Text="Memuat data..." FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Grid>
         </Grid>
     </Grid>
 </Window>
