@@ -69,9 +69,11 @@ class MainShell extends ConsumerWidget {
     int index,
     List<({String route, IconData icon, IconData selectedIcon, String label})> destinations,
   ) {
-    return NavigationBar(
+    return          NavigationBar(
       selectedIndex: index,
       onDestinationSelected: (i) => _navigate(context, location, i, destinations),
+      elevation: 8,
+      shadowColor: AppColors.primary.withOpacity(0.08),
       destinations: [
         for (final destination in destinations)
           NavigationDestination(
@@ -109,9 +111,9 @@ class MainShell extends ConsumerWidget {
             labelType: NavigationRailLabelType.none,
             selectedIndex: index,
             onDestinationSelected: (i) => _navigate(context, location, i, destinations),
-            indicatorColor: const Color(0xFF1E3A8A),
-            selectedIconTheme: const IconThemeData(color: Colors.white, size: 22),
-            unselectedIconTheme: const IconThemeData(color: Color(0xFF94A3C8), size: 22),
+            indicatorColor: AppColors.primaryContainer,
+            selectedIconTheme: const IconThemeData(color: AppColors.primary, size: 22),
+            unselectedIconTheme: const IconThemeData(color: AppColors.textMuted, size: 22),
             selectedLabelTextStyle: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
             unselectedLabelTextStyle: const TextStyle(color: Color(0xFF94A3C8), fontSize: 11),
             destinations: [

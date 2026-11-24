@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -63,7 +64,10 @@ class DashboardScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                _buildGreeting(context, userName, shift, userRole),
+                _buildGreeting(context, userName, shift, userRole)
+                    .animate()
+                    .fadeIn(duration: 350.ms)
+                    .slideY(begin: 0.05, curve: Curves.easeOut),
                 const SizedBox(height: 16),
                 isWide
                     ? Row(
@@ -71,30 +75,52 @@ class DashboardScreen extends ConsumerWidget {
                         children: [
                           Expanded(
                             flex: 3,
-                            child: _buildOmzetHero(context, data),
+                            child: _buildOmzetHero(context, data)
+                                .animate()
+                                .fadeIn(duration: 400.ms, delay: 80.ms)
+                                .slideY(begin: 0.06, curve: Curves.easeOut),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             flex: 2,
-                            child: _buildStatChips(context, data),
+                            child: _buildStatChips(context, data)
+                                .animate()
+                                .fadeIn(duration: 400.ms, delay: 160.ms)
+                                .slideY(begin: 0.06, curve: Curves.easeOut),
                           ),
                         ],
                       )
                     : Column(
                         children: [
-                          _buildOmzetHero(context, data),
+                          _buildOmzetHero(context, data)
+                              .animate()
+                              .fadeIn(duration: 400.ms, delay: 80.ms)
+                              .slideY(begin: 0.06, curve: Curves.easeOut),
                           const SizedBox(height: 12),
-                          _buildStatChips(context, data),
+                          _buildStatChips(context, data)
+                              .animate()
+                              .fadeIn(duration: 400.ms, delay: 160.ms)
+                              .slideY(begin: 0.06, curve: Curves.easeOut),
                         ],
                       ),
                 const SizedBox(height: 20),
-                _buildSectionTitle(context, 'Menu Cepat'),
+                _buildSectionTitle(context, 'Menu Cepat')
+                    .animate()
+                    .fadeIn(duration: 350.ms, delay: 220.ms),
                 const SizedBox(height: 10),
-                _buildQuickMenu(context),
+                _buildQuickMenu(context)
+                    .animate()
+                    .fadeIn(duration: 400.ms, delay: 260.ms)
+                    .slideY(begin: 0.06, curve: Curves.easeOut),
                 const SizedBox(height: 20),
-                _buildSectionTitle(context, 'Status Toko'),
+                _buildSectionTitle(context, 'Status Toko')
+                    .animate()
+                    .fadeIn(duration: 350.ms, delay: 300.ms),
                 const SizedBox(height: 10),
-                _buildShiftCard(context, shift),
+                _buildShiftCard(context, shift)
+                    .animate()
+                    .fadeIn(duration: 400.ms, delay: 340.ms)
+                    .slideY(begin: 0.06, curve: Curves.easeOut),
                 const SizedBox(height: 96),
               ],
             ),
