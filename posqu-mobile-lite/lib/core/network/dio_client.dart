@@ -53,9 +53,11 @@ class DioClient {
   Dio _createDio() {
     final dio = Dio(BaseOptions(
       baseUrl: ApiConstants.defaultBaseUrl,
-      connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(seconds: 60),
-      sendTimeout: const Duration(seconds: 60),
+      // Timeout lebih ringkas: gagal cepat > retry otomatis, supaya layar
+      // tidak terlihat "menggantung" saat jaringan lambat.
+      connectTimeout: const Duration(seconds: 12),
+      receiveTimeout: const Duration(seconds: 45),
+      sendTimeout: const Duration(seconds: 45),
       headers: {
         ApiConstants.contentType: ApiConstants.applicationJson,
         'Connection': 'keep-alive',
