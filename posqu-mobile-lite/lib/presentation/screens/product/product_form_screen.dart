@@ -93,15 +93,20 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         _selectedCategoryId = product.categoryId;
       },
     );
+    // Muat varian di latar belakang agar form langsung tampil; setState
+    // segera setelah data produk lokal terbaca (di atas).
     if (mounted && isEditing) {
-      final variantsResult =
-          await repository.getProductVariants(widget.productId!);
-      variantsResult.fold(
-        (_) {},
-        (variants) {
-          if (mounted) setState(() => _variants = variants);
-        },
-      );
+      setState(() => _isLoading = false);
+      // ignore: unawaited_futures
+      repository.getProductVariants(widget.productId!).then((variantsResult) {
+        variantsResult.fold(
+          (_) {},
+          (variants) {
+            if (mounted) setState(() => _variants = variants);
+          },
+        );
+      });
+      return;
     }
     if (mounted) setState(() => _isLoading = false);
   }
@@ -328,11 +333,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           : Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
-                    maxWidth: 720, minHeight: double.infinity),
+                    maxWidth: 760, minHeight: double.infinity),
                 child: Form(
                   key: _formKey,
                   child: ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(12),
                     children: [
                       AppTextField(
                         label: 'SKU / Kode Produk',
@@ -349,7 +354,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           },
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       AppTextField(
                         label: 'Barcode',
                         hint: 'Scan kamera, bicara, atau ketik manual',
@@ -374,7 +379,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       AppTextField(
                         label: 'Nama Produk',
                         hint: 'Masukkan nama produk',
@@ -384,7 +389,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                             ? 'Nama produk wajib diisi'
                             : null,
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       AppTextField(
                         label: 'Deskripsi',
                         hint: 'Masukkan deskripsi (opsional)',
@@ -392,7 +397,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         controller: _descriptionController,
                         maxLines: 3,
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       categoriesAsync.when(
                         data: (categories) => DropdownButtonFormField<String>(
                           value: _selectedCategoryId,
@@ -410,7 +415,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         loading: () => const SizedBox(),
                         error: (_, __) => const SizedBox(),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -438,9 +443,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       Container(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: Colors.blue.withOpacity(0.06),
                           borderRadius: BorderRadius.circular(12),
@@ -495,9 +500,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       _buildPhotoSection(),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
@@ -521,13 +526,13 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       _buildUnitDropdown(),
                       if (isEditing) ...[
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         _buildVariantsSection(),
                       ],
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 20),
                       AppButton(
                         label: isEditing ? 'Simpan Perubahan' : 'Simpan Produk',
                         loading: _saving,

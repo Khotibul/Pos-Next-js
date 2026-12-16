@@ -47,7 +47,10 @@ class MainShell extends ConsumerWidget {
     ),
   ];
 
-  int _currentIndex(String location, List<({String route, IconData icon, IconData selectedIcon, String label})> destinations) {
+  int _currentIndex(
+    String location,
+    List<({String route, IconData icon, IconData selectedIcon, String label})> destinations,
+  ) {
     for (int i = 0; i < destinations.length; i++) {
       if (location == destinations[i].route ||
           location.startsWith('${destinations[i].route}/')) {
@@ -57,7 +60,12 @@ class MainShell extends ConsumerWidget {
     return 0;
   }
 
-  void _navigate(BuildContext context, String location, int index, List<({String route, IconData icon, IconData selectedIcon, String label})> destinations) {
+  void _navigate(
+    BuildContext context,
+    String location,
+    int index,
+    List<({String route, IconData icon, IconData selectedIcon, String label})> destinations,
+  ) {
     final target = destinations[index].route;
     if (location != target) {
       HapticFeedback.selectionClick();
@@ -71,68 +79,123 @@ class MainShell extends ConsumerWidget {
     int index,
     List<({String route, IconData icon, IconData selectedIcon, String label})> destinations,
   ) {
-    return          NavigationBar(
-      selectedIndex: index,
-      onDestinationSelected: (i) => _navigate(context, location, i, destinations),
-      elevation: 8,
-      shadowColor: AppColors.primary.withOpacity(0.08),
-      destinations: [
-        for (final destination in destinations)
-          NavigationDestination(
-            icon: Icon(destination.icon),
-            selectedIcon: Icon(destination.selectedIcon),
-            label: destination.label,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(
+          top: BorderSide(
+            color: Theme.of(context).dividerColor.withOpacity(0.6),
+            width: 0.6,
           ),
-      ],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(isDark ? 0.25 : 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: NavigationBar(
+          selectedIndex: index,
+          onDestinationSelected: (i) => _navigate(context, location, i, destinations),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          destinations: [
+            for (final destination in destinations)
+              NavigationDestination(
+                icon: Icon(destination.icon),
+                selectedIcon: Icon(destination.selectedIcon),
+                label: destination.label,
+                tooltip: destination.label,
+              ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildScrollableNavigationRail(
+  Widget _buildNavigationRail(
     BuildContext context,
     String location,
     int index,
-    double viewportHeight,
     List<({String route, IconData icon, IconData selectedIcon, String label})> destinations,
   ) {
-    const destinationExtent = 72.0;
-    final minimumContentHeight = destinations.length * destinationExtent;
-    final contentHeight = viewportHeight < minimumContentHeight
-        ? minimumContentHeight
-        : viewportHeight;
-
     return Container(
-      color: AppColors.sidebar,
       width: 72,
-      child: SingleChildScrollView(
-        child: SizedBox(
-          height: contentHeight,
-          child: NavigationRail(
-            backgroundColor: Colors.transparent,
-            minWidth: 72,
-            groupAlignment: -1,
-            labelType: NavigationRailLabelType.none,
-            selectedIndex: index,
-            onDestinationSelected: (i) => _navigate(context, location, i, destinations),
-            indicatorColor: AppColors.primaryContainer,
-            selectedIconTheme: const IconThemeData(color: AppColors.primary, size: 22),
-            unselectedIconTheme: const IconThemeData(color: AppColors.textMuted, size: 22),
-            selectedLabelTextStyle: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
-            unselectedLabelTextStyle: const TextStyle(color: Color(0xFF94A3C8), fontSize: 11),
-            destinations: [
-              for (final destination in destinations)
-                NavigationRailDestination(
-                  icon: Tooltip(
-                    message: destination.label,
-                    child: Icon(destination.icon),
+      decoration: const BoxDecoration(
+        color: AppColors.sidebar,
+        border: Border(right: BorderSide(color: Color(0x1AFFFFFF), width: 0.5)),
+      ),
+      child: SafeArea(
+        right: false,
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.asset(
+                'assets/images/logo_launcher.png',
+                width: 36,
+                height: 36,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox(height: 36),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: MediaQuery.of(context).size.height - 64,
                   ),
-                  selectedIcon: Tooltip(
-                    message: destination.label,
-                    child: Icon(destination.selectedIcon),
+                  child: IntrinsicHeight(
+                    child: NavigationRail(
+                      backgroundColor: Colors.transparent,
+                      minWidth: 72,
+                      groupAlignment: -0.35,
+                      labelType: NavigationRailLabelType.all,
+                      selectedIndex: index,
+                      onDestinationSelected: (i) =>
+                          _navigate(context, location, i, destinations),
+                      indicatorColor: AppColors.primaryContainer,
+                      selectedIconTheme:
+                          const IconThemeData(color: AppColors.primary, size: 21),
+                      unselectedIconTheme:
+                          const IconThemeData(color: Color(0xFFA5B4FC), size: 21),
+                      selectedLabelTextStyle: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      unselectedLabelTextStyle: const TextStyle(
+                        color: Color(0xFF94A3C8),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      destinations: [
+                        for (final destination in destinations)
+                          NavigationRailDestination(
+                            icon: Tooltip(
+                              message: destination.label,
+                              child: Icon(destination.icon),
+                            ),
+                            selectedIcon: Tooltip(
+                              message: destination.label,
+                              child: Icon(destination.selectedIcon),
+                            ),
+                            label: Text(destination.label),
+                          ),
+                      ],
+                    ),
                   ),
-                  label: Text(destination.label),
                 ),
-            ],
-          ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -159,22 +222,21 @@ class MainShell extends ConsumerWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final useNavigationRail = constraints.maxWidth >=
-            ResponsiveHelper.compactWidthBreakpoint;
+        final useNavigationRail =
+            constraints.maxWidth >= ResponsiveHelper.compactWidthBreakpoint;
 
         return Scaffold(
-          backgroundColor: AppColors.background,
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           body: SafeArea(
             top: false,
             bottom: false,
             child: useNavigationRail
                 ? Row(
                     children: [
-                      _buildScrollableNavigationRail(
+                      _buildNavigationRail(
                         context,
                         location,
                         safeIndex,
-                        MediaQuery.of(context).size.height,
                         effectiveDestinations,
                       ),
                       Expanded(child: child),

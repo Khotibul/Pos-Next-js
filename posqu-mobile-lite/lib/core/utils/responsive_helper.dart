@@ -72,4 +72,33 @@ class ResponsiveHelper {
     if (width >= 1200) return 1200;
     return width;
   }
+
+  /// Padding halaman ringkas: 12 di HP, 20 di tablet, 24 di layar lebar.
+  static EdgeInsets pagePadding(BuildContext context) {
+    final width = screenWidth(context);
+    if (width >= 1024) return const EdgeInsets.fromLTRB(24, 16, 24, 20);
+    if (width >= 600) return const EdgeInsets.fromLTRB(20, 14, 20, 20);
+    return const EdgeInsets.fromLTRB(12, 10, 12, 16);
+  }
+
+  /// Lebar maksimum isi agar baris tidak melebar di tablet/lanskap.
+  static double maxContentWidth(BuildContext context) {
+    final width = screenWidth(context);
+    if (width >= 1200) return 1120;
+    if (width >= 840) return 980;
+    return width;
+  }
+
+  /// Jumlah kolom grid: HP = [phone], tablet = [tablet], lebar = [desktop].
+  static int gridColumns(
+    BuildContext context, {
+    int phone = 1,
+    int tablet = 2,
+    int desktop = 3,
+  }) {
+    final width = screenWidth(context);
+    if (width >= 1024) return desktop;
+    if (width >= 600) return tablet;
+    return phone;
+  }
 }

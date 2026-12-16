@@ -118,7 +118,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       color: Theme.of(context).colorScheme.surface,
                       child: Center(
                         child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(32),
+                          padding: const EdgeInsets.all(24),
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 380),
                             child: formCard,
@@ -166,23 +166,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               borderRadius: BorderRadius.circular(20),
               child: Image.asset(
                 'assets/images/logo_launcher.png',
-                width: 96,
-                height: 96,
+                width: 72,
+                height: 72,
                 fit: BoxFit.cover,
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
             Text(
               'POSQU Mobile Lite',
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
                   ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Text(
               'Kasir modern untuk toko Anda',
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Colors.white.withValues(alpha: 0.9),
                   ),
             ),
@@ -199,29 +199,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             child: Image.asset(
               'assets/images/logo_launcher.png',
-              width: 80,
-              height: 80,
+              width: 64,
+              height: 64,
               fit: BoxFit.cover,
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 14),
           Text(
             'POSQU Mobile Lite',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Text(
             'Masuk untuk memulai',
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 24),
           if (_verifiedBanner(context)) ...[
             _buildInfoBanner(
               context,
@@ -335,13 +335,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             onPressed: _handleLogin,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           AppButton(
             label: 'Belum punya akun? Daftar',
             type: ButtonType.secondary,
             onPressed: () => context.push('/register'),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           _buildSocialSignInButtons(),
         ],
       ),

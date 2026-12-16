@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import '../../providers/product/product_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/responsive_helper.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/loading_widget.dart';
 import '../../../core/widgets/product_image.dart';
@@ -46,141 +47,84 @@ class ProductListScreen extends ConsumerWidget {
       body: productsAsync.when(
         data: (products) {
           if (products.isEmpty) {
-            return const EmptyState(
+            return EmptyState(
               icon: Icons.inventory_2_outlined,
               title: 'Belum ada produk',
               subtitle: 'Tambahkan produk pertama Anda',
               actionLabel: 'Tambah Produk',
+              onAction: () => context.push('/products/add'),
             );
           }
-          return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(productListProvider),
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: Row(
-                      children: [
-                        Text(
-                          '${products.length} produk',
-                          style: Theme.of(context).textTheme.labelMedium,
-                        ),
-                        const Spacer(),
-                        Icon(Icons.sort, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Nama',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
-                  sliver: SliverList.separated(
-                    itemCount: products.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final product = products[index];
-                      final primary = Theme.of(context).colorScheme.primary;
-                      return Material(
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => context.push('/products/edit/${product.id}'),
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-                            ),
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 1024
+                  ? 3
+                  : constraints.maxWidth >= 700
+                      ? 2
+                      : 1;
+              final padding = ResponsiveHelper.pagePadding(context);
+              final sliver = columns == 1
+                  ? SliverList.separated(
+                      itemCount: products.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 6),
+                      itemBuilder: (context, index) =>
+                          _ProductTile(product: products[index]),
+                    )
+                  : SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        mainAxisExtent: 68,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) =>
+                            _ProductTile(product: products[index]),
+                        childCount: products.length,
+                      ),
+                    );
+              return RefreshIndicator(
+                onRefresh: () async => ref.invalidate(productListProvider),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1080),
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                                padding.left, 6, padding.right, 6),
                             child: Row(
                               children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: ProductImageThumb(url: product.imageUrl, size: 52),
+                                Text(
+                                  '${products.length} produk',
+                                  style: Theme.of(context).textTheme.labelMedium,
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        product.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleSmall
-                                            ?.copyWith(fontWeight: FontWeight.w600),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        '${product.sku}  •  Stok ${product.stock} ${product.unit}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context).textTheme.bodySmall,
-                                      ),
-                                      if (product.wholesalePrice > 0 && product.wholesaleMinQty > 0)
-                                        Padding(
-                                          padding: const EdgeInsets.only(top: 2),
-                                          child: Text(
-                                            'Grosir ${CurrencyFormatter.format(product.wholesalePrice)} (min ${product.wholesaleMinQty})',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(color: primary),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      CurrencyFormatter.format(product.sellingPrice),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall
-                                          ?.copyWith(fontWeight: FontWeight.w700),
-                                    ),
-                                    if (product.isLowStock)
-                                      Container(
-                                        margin: const EdgeInsets.only(top: 4),
-                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.warningContainer,
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: const Text(
-                                          'Menipis',
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.warning,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
+                                const Spacer(),
+                                Icon(Icons.sort,
+                                    size: 14,
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'Nama',
+                                  style: Theme.of(context).textTheme.labelSmall,
                                 ),
                               ],
                             ),
                           ),
                         ),
-                      );
-                    },
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                              padding.left, 0, padding.right, 76),
+                          sliver: sliver,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            ),
+              );
+            },
           );
         },
         loading: () => const LoadingCard(),
@@ -190,6 +134,7 @@ class ProductListScreen extends ConsumerWidget {
         ),
       ),
       floatingActionButton: FloatingActionButton(
+        tooltip: 'Tambah Produk',
         onPressed: () => context.push('/products/add'),
         child: const Icon(Icons.add),
       ),
@@ -304,6 +249,103 @@ class ProductListScreen extends ConsumerWidget {
         );
       }
     }
+  }
+}
+
+class _ProductTile extends StatelessWidget {
+  final Product product;
+
+  const _ProductTile({required this.product});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    return Material(
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => context.push('/products/edit/${product.id}'),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: theme.dividerColor.withOpacity(0.55),
+              width: 0.6,
+            ),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: ProductImageThumb(url: product.imageUrl, size: 44),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      product.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${product.sku}  •  Stok ${product.stock} ${product.unit}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    if (product.wholesalePrice > 0 && product.wholesaleMinQty > 0)
+                      Text(
+                        'Grosir ${CurrencyFormatter.format(product.wholesalePrice)} (min ${product.wholesaleMinQty})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(color: primary),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    CurrencyFormatter.format(product.sellingPrice),
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  if (product.isLowStock)
+                    Container(
+                      margin: const EdgeInsets.only(top: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.warningContainer,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: const Text(
+                        'Menipis',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.warning,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

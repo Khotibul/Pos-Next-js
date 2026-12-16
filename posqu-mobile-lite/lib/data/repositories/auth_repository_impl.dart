@@ -56,8 +56,13 @@ class AuthRepositoryImpl implements AuthRepository {
         return const Left(ServerFailure(message: 'Email dan password wajib diisi.'));
       }
 
-      final online = await networkInfo.hasInternetAccess.timeout(const Duration(seconds: 4), onTimeout: () => false);
-      if (!online) {
+      // Cek koneksi cepat (WiFi/cellular) tanpa menunggu probe internet penuh,
+      // lalu langsung tembak login ke server agar masuk lebih cepat.
+      final connected = await networkInfo.isConnected.timeout(
+        const Duration(milliseconds: 800),
+        onTimeout: () => false,
+      );
+      if (!connected) {
         return await _loginLocally(normalizedEmail, password);
       }
 

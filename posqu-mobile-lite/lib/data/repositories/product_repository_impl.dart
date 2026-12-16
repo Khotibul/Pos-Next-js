@@ -26,6 +26,8 @@ final productRepositoryProvider = Provider<ProductRepository>((ref) {
 
 List<ProductVariant> _parseVariants(String? raw, String productId) {
   if (raw == null || raw.isEmpty) return const [];
+  final trimmed = raw.trim();
+  if (trimmed == '[]' || trimmed == 'null') return const [];
   try {
     final decoded = jsonDecode(raw);
     if (decoded is! List) return const [];
@@ -509,6 +511,21 @@ class ProductRepositoryImpl implements ProductRepository {
   Future<Either<Failure, List<ProductVariant>>> getProductVariants(
     String productId,
   ) async {
+    // Baca varian lokal dulu agar layar edit produk terbuka cepat.
+    try {
+      final row = await database.productDao.getById(productId);
+      if (row != null) {
+        final localVariants = _parseVariants(row.variantsJson, productId);
+        // Refresh dari server di latar belakang tanpa menunggu.
+        unawaited(() async {
+          try {
+            final remote = await remoteDataSource.getVariants(productId);
+            await _refreshProductCache(productId);
+          } catch (_) {}
+        }());
+        return Right(localVariants);
+      }
+    } catch (_) {}
     try {
       final remote = await remoteDataSource.getVariants(productId);
       try {
@@ -518,12 +535,6 @@ class ProductRepositoryImpl implements ProductRepository {
         remote.map((v) => v.toEntity(parentProductId: productId)).toList(),
       );
     } catch (error) {
-      try {
-        final row = await database.productDao.getById(productId);
-        if (row != null) {
-          return Right(_parseVariants(row.variantsJson, productId));
-        }
-      } catch (_) {}
       return Left(ServerFailure(
         message: _apiErrorMessage(error, 'Gagal mengambil varian produk'),
       ));
@@ -644,7 +655,56 @@ class ProductRepositoryImpl implements ProductRepository {
   }
 
   Future<Product> _toEntity(ProductsTableData p) async {
-    final entities = await _toEntities([p]);
-    return entities.first;
+    // Fast path: ambil nama kategori/supplier satu per satu (lebih cepat
+    // daripada memuat seluruh tabel untuk satu produk).
+    String? categoryName;
+    String? supplierName;
+    try {
+      if (p.categoryId != null) {
+        final c = await database.categoryDao.getById(p.categoryId!);
+        categoryName = c?.name;
+      }
+      if (p.supplierId != null) {
+        final s = await database.supplierDao.getById(p.supplierId!);
+        supplierName = s?.name;
+      }
+    } catch (_) {}
+    return Product(
+      id: p.id,
+      sku: p.sku,
+      slug: p.slug,
+      barcode: p.barcode,
+      qrCode: p.qrCode,
+      name: p.name,
+      description: p.description,
+      categoryId: p.categoryId,
+      categoryName: categoryName,
+      brandId: p.brandId,
+      brandName: p.brandName,
+      supplierId: p.supplierId,
+      supplierName: supplierName,
+      unitId: p.unitId,
+      costPrice: p.costPrice,
+      sellingPrice: p.sellingPrice,
+      marginPct: p.marginPct,
+      taxRate: p.taxRate,
+      weight: p.weight,
+      volume: p.volume,
+      minStock: p.minStock,
+      reorderPoint: p.reorderPoint,
+      wholesalePrice: p.wholesalePrice,
+      wholesaleDiscountPercent: p.wholesaleDiscountPercent,
+      wholesaleMinQty: p.wholesaleMinQty,
+      isActive: p.isActive,
+      isFeatured: p.isFeatured,
+      isConsignment: p.isConsignment,
+      type: p.type,
+      stock: p.stock,
+      unit: p.unit,
+      imageUrl: p.imageUrl,
+      variants: _parseVariants(p.variantsJson, p.id),
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+    );
   }
 }
