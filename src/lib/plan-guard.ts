@@ -35,3 +35,20 @@ export async function requireCanUseDatabase(tenantId: string) {
   }
   return plan;
 }
+
+/**
+ * Versi Response dari requireCanUseDatabase: kembalikan 403 PLAN_FREE_NO_DB
+ * (format sama untuk semua endpoint mobile) bila paket tidak boleh menulis DB,
+ * atau null bila boleh. Dipakai endpoint tulis agar aturan paket konsisten.
+ */
+export async function assertCanUseDatabase(
+  tenantId: string,
+  message = "Paket Free tidak bisa menyimpan data ke database. Upgrade ke Pro/Enterprise.",
+): Promise<Response | null> {
+  const plan = await getTenantPlan(tenantId);
+  if (plan.canUseDatabase) return null;
+  return Response.json(
+    { ok: false, code: "PLAN_FREE_NO_DB", message },
+    { status: 403, headers: { "cache-control": "no-store" } },
+  );
+}

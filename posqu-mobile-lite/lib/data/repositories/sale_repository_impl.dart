@@ -89,10 +89,8 @@ class SaleRepositoryImpl implements SaleRepository {
       if (status == 403 &&
           (code == 'PLAN_FREE_NO_DB' ||
               msg?.contains('PLAN_FREE_NO_DB') == true)) {
-        // Paket free: server tolak simpan ke DB terpusat — tetap simpan lokal, tidak di-sync.
-        try {
-          await database.saleDao.markSynced([sale.id]);
-        } catch (_) {}
+        // Paket free: server tolak simpan ke DB terpusat. Biarkan tetap
+        // pending (belum terkirim) agar otomatis terkirim saat upgrade paket.
       }
       // Gagal push -> tetap tersimpan lokal, akan dicoba sync berikutnya.
     } catch (_) {
@@ -267,10 +265,8 @@ class SaleRepositoryImpl implements SaleRepository {
             (code == 'PLAN_FREE_NO_DB' ||
                 msg?.contains('PLAN_FREE_NO_DB') == true);
         if (isPlanFree) {
-          try {
-            await database.saleDao.markSynced([row.id]);
-          } catch (_) {}
-          continue;
+          // Tetap pending: ikut terkirim setelah paket di-upgrade.
+          break;
         }
         if (e.response?.statusCode == 400) {
           await database.saleDao.markSynced([row.id]);

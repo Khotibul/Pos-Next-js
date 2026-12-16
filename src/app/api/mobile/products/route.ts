@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getMobileContext } from "@/lib/auth/mobile-token";
 import { withApiHandler, apiOk } from "@/lib/api-response";
 import { requireCanUseDatabase } from "@/lib/plan-guard";
+import { resolveUnitIdByName, syncProductStock, isUniqueViolation } from "@/lib/mobile-product-sync";
 
 export const runtime = "nodejs";
 
@@ -35,6 +36,9 @@ const productUpsertSchema = z.object({
   type: z.string().default("SINGLE"),
   // URL atau data URI base64 (sama seperti form web). "" = hapus semua foto.
   imageUrl: z.string().max(4000000).nullish(),
+  // Stok absolut dari Android + nama satuan (Android tidak mengirim unitId).
+  stock: z.number().nullish(),
+  unit: z.string().max(50).nullish(),
 });
 
 async function syncProductImage(tenantId: string, productId: string, imageUrl: string | null | undefined, alt: string) {
@@ -103,6 +107,8 @@ export const POST = withApiHandler(async (req: Request) => {
   if (d.unitId) {
     const unit = await prisma.productUnit.findFirst({ where: { id: d.unitId, tenantId: ctx.tenantId }, select: { id: true } });
     resolvedUnitId = unit?.id ?? null;
+  } else if (d.unit) {
+    resolvedUnitId = await resolveUnitIdByName(ctx.tenantId, d.unit);
   }
 
   const data = {
@@ -133,13 +139,26 @@ export const POST = withApiHandler(async (req: Request) => {
     type: d.type as never,
   };
 
-  const product = existing
-    ? await prisma.product.update({ where: { id: existing.id }, data })
-    : await prisma.product.create({
-        data: { tenantId: ctx.tenantId, id: d.id, ...data },
-      });
+  let product: { id: string; sku: string };
+  try {
+    product = existing
+      ? await prisma.product.update({ where: { id: existing.id }, data })
+      : await prisma.product.create({
+          data: { tenantId: ctx.tenantId, id: d.id, ...data },
+        });
+  } catch (e) {
+    // SKU/barcode bentrok dengan produk lain → 400 agar Android berhenti retry.
+    if (isUniqueViolation(e)) {
+      return Response.json(
+        { ok: false, code: "DUPLICATE", message: "SKU/barcode produk sudah dipakai produk lain." },
+        { status: 400 },
+      );
+    }
+    throw e;
+  }
 
   await syncProductImage(ctx.tenantId, product.id, d.imageUrl, d.name);
+  await syncProductStock(ctx.tenantId, product.id, d.stock);
 
   return apiOk({ id: product.id, sku: product.sku });
 });
@@ -157,12 +176,17 @@ export const GET = withApiHandler(async (req: Request) => {
   // Android default limit 20 + page → paginasi aktif. Tanpa page, kirim batch besar.
   const paginate = url.searchParams.has("page");
   const skip = paginate ? (page - 1) * limit : 0;
+  // Opsional: hanya produk yang berubah setelah waktu tertentu (ISO 8601).
+  const updatedSinceRaw = url.searchParams.get("updated_since")?.trim();
+  const updatedSince = updatedSinceRaw ? new Date(updatedSinceRaw) : null;
+  const hasUpdatedSince = updatedSince !== null && !isNaN(updatedSince.getTime());
 
   const products = await prisma.product.findMany({
     where: {
       tenantId: ctx.tenantId,
       ...(search ? { OR: [{ name: { contains: search, mode: "insensitive" } }, { sku: { contains: search, mode: "insensitive" } }, { barcode: { contains: search } }] } : {}),
       ...(categoryId ? { categoryId } : {}),
+      ...(hasUpdatedSince ? { updatedAt: { gte: updatedSince as Date } } : {}),
     },
     include: {
       category: { select: { name: true } },

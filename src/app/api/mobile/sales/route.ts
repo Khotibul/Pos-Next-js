@@ -24,6 +24,9 @@ export const GET = withApiHandler(async (req: Request) => {
   const end = endDate ? new Date(endDate) : null;
   const startOk = start !== null && !isNaN(start.getTime());
   const endOk = end !== null && !isNaN(end.getTime());
+  const updatedSinceRaw = url.searchParams.get("updated_since")?.trim();
+  const updatedSince = updatedSinceRaw ? new Date(updatedSinceRaw) : null;
+  const updatedSinceOk = updatedSince !== null && !isNaN(updatedSince.getTime());
 
   const sales = await prisma.sale.findMany({
     where: {
@@ -44,6 +47,7 @@ export const GET = withApiHandler(async (req: Request) => {
             },
           }
         : {}),
+      ...(updatedSinceOk ? { updatedAt: { gte: updatedSince as Date } } : {}),
     },
     include: { items: true, payments: true },
     orderBy: { createdAt: "desc" },

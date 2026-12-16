@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getMobileContext } from "@/lib/auth/mobile-token";
 import { withApiHandler, apiOk } from "@/lib/api-response";
+import { assertCanUseDatabase } from "@/lib/plan-guard";
 
 export const runtime = "nodejs";
 
@@ -10,6 +11,8 @@ type Params = { params: Promise<{ id: string }> };
 // (cerminan deleteSaleById di website agar kedua platform konsisten)
 export const DELETE = withApiHandler(async (req: Request, ctx: Params) => {
   const auth = await getMobileContext(req);
+  const blocked = await assertCanUseDatabase(auth.tenantId, "Paket Free tidak bisa menghapus penjualan di database. Upgrade ke Pro/Enterprise.");
+  if (blocked) return blocked;
   const { id } = await ctx.params;
 
   const existing = await prisma.sale.findFirst({

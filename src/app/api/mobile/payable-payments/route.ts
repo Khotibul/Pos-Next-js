@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getMobileContext } from "@/lib/auth/mobile-token";
 import { withApiHandler, apiOk } from "@/lib/api-response";
 import { computeDebtStatus } from "@/shared/utils/debt-status";
+import { assertCanUseDatabase } from "@/lib/plan-guard";
 
 export const runtime = "nodejs";
 
@@ -28,6 +29,8 @@ const schema = z.object({
 
 export const POST = withApiHandler(async (req: Request) => {
   const ctx = await getMobileContext(req);
+  const blocked = await assertCanUseDatabase(ctx.tenantId, "Paket Free tidak bisa simpan pembayaran utang ke database. Upgrade ke Pro/Enterprise.");
+  if (blocked) return blocked;
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) return Response.json({ ok: false, code: "VALIDATION_ERROR", message: "Data pembayaran tidak valid." }, { status: 400 });

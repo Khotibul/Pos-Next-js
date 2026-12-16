@@ -110,10 +110,9 @@ class ProductRepositoryImpl implements ProductRepository {
             (code == 'PLAN_FREE_NO_DB' ||
                 msg?.contains('PLAN_FREE_NO_DB') == true);
         if (isPlanFree) {
-          try {
-            await database.productDao.markSynced([row.id]);
-          } catch (_) {}
-          continue;
+          // Jangan tandai terkirim: produk tetap pending agar ikut terkirim
+          // begitu paket di-upgrade ke Pro/Enterprise.
+          break;
         }
         if (e.response?.statusCode == 400) {
           await database.productDao.markSynced([row.id]);
@@ -145,21 +144,45 @@ class ProductRepositoryImpl implements ProductRepository {
 
       // Tarik SEMUA halaman produk (bukan hanya 500 pertama).
       var page = 1;
+      final seenIds = <String>{};
+      var complete = false;
       while (true) {
         final remote = await remoteDataSource.getProducts(
           page: page,
           limit: _pullPageSize,
         );
-        if (remote.isEmpty) break;
+        if (remote.isEmpty) {
+          complete = true;
+          break;
+        }
 
+        for (final model in remote) {
+          seenIds.add(model.id);
+        }
         await database.productDao.upsertProducts(
           remote.map((model) => _toCompanion(model)).toList(),
         );
 
-        if (remote.length < _pullPageSize) break;
+        if (remote.length < _pullPageSize) {
+          complete = true;
+          break;
+        }
         page += 1;
         // Guard agar tidak infinite loop bila server mengabaikan `page`.
         if (page > 400) break;
+      }
+
+      // Hapus lokal yang sudah tidak ada di server (produk dihapus di website).
+      // Hanya dijalankan bila penarikan selesai penuh agar tidak salah hapus.
+      if (complete) {
+        try {
+          final localIds = await database.productDao.getSyncedIds();
+          final removed =
+              localIds.where((id) => !seenIds.contains(id)).toList();
+          if (removed.isNotEmpty) {
+            await database.productDao.deleteByIds(removed);
+          }
+        } catch (_) {}
       }
       _lastPullAt = DateTime.now();
     } on DioException catch (e) {

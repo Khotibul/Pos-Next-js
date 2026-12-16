@@ -2,6 +2,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getMobileContext } from "@/lib/auth/mobile-token";
 import { withApiHandler, apiOk } from "@/lib/api-response";
+import { assertCanUseDatabase } from "@/lib/plan-guard";
+import { resolveUnitIdByName, syncProductStock, isUniqueViolation } from "@/lib/mobile-product-sync";
 
 export const runtime = "nodejs";
 
@@ -176,6 +178,8 @@ const productUpdateSchema = z.object({
   type: z.string().default("SINGLE"),
   // URL atau data URI base64 (sama seperti form web). "" = hapus semua foto.
   imageUrl: z.string().max(4000000).nullish(),
+  stock: z.number().nullish(),
+  unit: z.string().max(50).nullish(),
 });
 
 async function syncProductImage(tenantId: string, productId: string, imageUrl: string | null | undefined, alt: string) {
@@ -200,6 +204,8 @@ async function syncProductImage(tenantId: string, productId: string, imageUrl: s
 // PUT /api/mobile/products/:id — update produk
 export const PUT = withApiHandler(async (req: Request, ctx: Params) => {
   const auth = await getMobileContext(req);
+  const blocked = await assertCanUseDatabase(auth.tenantId, "Paket Free tidak bisa mengubah produk di database. Upgrade ke Pro/Enterprise.");
+  if (blocked) return blocked;
   const { id } = await ctx.params;
 
   const existing = await prisma.product.findFirst({
@@ -227,12 +233,18 @@ export const PUT = withApiHandler(async (req: Request, ctx: Params) => {
     d.categoryId ? prisma.productCategory.findFirst({ where: { id: d.categoryId, tenantId: auth.tenantId }, select: { id: true } }) : null,
     d.brandId ? prisma.productBrand.findFirst({ where: { id: d.brandId, tenantId: auth.tenantId }, select: { id: true } }) : null,
     d.supplierId ? prisma.supplier.findFirst({ where: { id: d.supplierId, tenantId: auth.tenantId }, select: { id: true } }) : null,
-    d.unitId ? prisma.productUnit.findFirst({ where: { id: d.unitId, tenantId: auth.tenantId }, select: { id: true } }) : null,
+    d.unitId
+      ? prisma.productUnit.findFirst({ where: { id: d.unitId, tenantId: auth.tenantId }, select: { id: true } })
+      : d.unit
+        ? resolveUnitIdByName(auth.tenantId, d.unit).then((unitId) => (unitId ? { id: unitId } : null))
+        : null,
   ]);
 
-  const updated = await prisma.product.update({
-    where: { id: existing.id },
-    data: {
+  let updated: { id: string; sku: string };
+  try {
+    updated = await prisma.product.update({
+      where: { id: existing.id },
+      data: {
       sku: d.sku,
       slug: d.slug ?? null,
       name: d.name,
@@ -258,10 +270,20 @@ export const PUT = withApiHandler(async (req: Request, ctx: Params) => {
       isFeatured: d.isFeatured,
       isConsignment: d.isConsignment,
       type: d.type as never,
-    },
-  });
+      },
+    });
+  } catch (e) {
+    if (isUniqueViolation(e)) {
+      return Response.json(
+        { ok: false, code: "DUPLICATE", message: "SKU/barcode produk sudah dipakai produk lain." },
+        { status: 400 },
+      );
+    }
+    throw e;
+  }
 
   await syncProductImage(auth.tenantId, updated.id, d.imageUrl, d.name);
+  await syncProductStock(auth.tenantId, updated.id, d.stock);
 
   const product = await loadProduct(updated.id, auth.tenantId);
   return apiOk(product ?? { id: updated.id, sku: updated.sku });

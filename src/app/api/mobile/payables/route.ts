@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getMobileContext } from "@/lib/auth/mobile-token";
 import { withApiHandler, apiOk } from "@/lib/api-response";
 import { computeDebtStatus } from "@/shared/utils/debt-status";
+import { assertCanUseDatabase } from "@/lib/plan-guard";
 
 export const runtime = "nodejs";
 
@@ -85,6 +86,8 @@ const payableSchema = z.object({
 
 export const POST = withApiHandler(async (req: Request) => {
   const ctx = await getMobileContext(req);
+  const blocked = await assertCanUseDatabase(ctx.tenantId, "Paket Free tidak bisa simpan utang ke database. Upgrade ke Pro/Enterprise.");
+  if (blocked) return blocked;
   const body = await req.json().catch(() => null);
   const parsed = payableSchema.safeParse(body);
   if (!parsed.success) {

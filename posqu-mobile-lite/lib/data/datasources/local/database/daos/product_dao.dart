@@ -120,7 +120,22 @@ class ProductDao extends DatabaseAccessor<AppDatabase> with _$ProductDaoMixin {
         .write(const ProductsTableCompanion(isSynced: Value(true)));
   }
 
-    Future<int> getCount() async {
+  /// ID produk yang sudah tersinkron ke server (kandidat hapus bila produk
+  /// sudah tidak ada di server).
+  Future<List<String>> getSyncedIds() async {
+    final rows = await (selectOnly(productsTable)
+          ..addColumns([productsTable.id])
+          ..where(productsTable.isSynced.equals(true)))
+        .get();
+    return rows.map((r) => r.read(productsTable.id)!).toList();
+  }
+
+  Future<void> deleteByIds(List<String> ids) async {
+    if (ids.isEmpty) return;
+    await (delete(productsTable)..where((t) => t.id.isIn(ids))).go();
+  }
+
+  Future<int> getCount() async {
     final count = productsTable.id.count();
     final row = await (selectOnly(productsTable)..addColumns([count])).getSingle();
     return row.read(count) ?? 0;
